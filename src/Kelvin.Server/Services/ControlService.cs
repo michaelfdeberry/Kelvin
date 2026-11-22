@@ -110,7 +110,7 @@ public class ControlService(
         relays.Configure(gateway);
 
         _currentContext = controlMessage;
-        Handle(gateway, _currentContext.State);
+        Handle(_currentContext.State);
         ApplyFanRelay();
         await _recorder.FlushChangesAsync(stoppingToken);
       }
@@ -149,7 +149,7 @@ public class ControlService(
   }
 
   /// <summary>Routes a requested control state to the relays, applying the hardware safety guards.</summary>
-  private void Handle(GetGatewayResponse gateway, ControlState requested)
+  private void Handle(ControlState requested)
   {
     // Taking control back from the legacy thermostat is the only way out of Disable, so it is handled before the
     // guard below.
@@ -163,7 +163,7 @@ public class ControlService(
     // immediately regardless of how long the current call has been running.
     if (requested == ControlState.Disable)
     {
-      DisableControl(gateway, "Disable was requested");
+      DisableControl("Disable was requested");
       return;
     }
 
@@ -188,17 +188,15 @@ public class ControlService(
       return;
     }
 
-    EvaluateCall(gateway, call);
+    EvaluateCall(call);
   }
 
   /// <summary>
   /// Applies the minimum on/off duration guards to a requested call. Control is known to be enabled here, and
   /// <paramref name="call" /> is the only state the guards apply to.
   /// </summary>
-  private void EvaluateCall(GetGatewayResponse gateway, HvacCall call)
+  private void EvaluateCall(HvacCall call)
   {
-    // The durations were going to be configurable, but that's probably not going to happen
-    // TODO: remove the properties from the Gateway since they are no longer used.
     var minOffDuration = TimeSpan.FromMinutes(DEFAULT_MIN_OFF_DURATION_MINUTES);
     var minOnDuration = TimeSpan.FromMinutes(DEFAULT_MIN_ON_DURATION_MINUTES);
     var minTransitionDuration = TimeSpan.FromMinutes(DEFAULT_MIN_MODE_SWITCH_DURATION_MINUTES);
@@ -306,7 +304,7 @@ public class ControlService(
         _currentCall,
         call
       );
-      EvaluateCall(gateway, HvacCall.Dwell);
+      EvaluateCall(HvacCall.Dwell);
     }
   }
 
@@ -329,7 +327,7 @@ public class ControlService(
     RecordFanReleasedByControlRelay();
   }
 
-  private void DisableControl(GetGatewayResponse gateway, string reason)
+  private void DisableControl(string reason)
   {
     if (_pendingDwellTask is not null)
     {
@@ -341,7 +339,7 @@ public class ControlService(
     if (!_controlEnabled)
       return;
 
-    var minOnDuration = TimeSpan.FromMinutes(gateway.MinimumOnDurationMinutes ?? DEFAULT_MIN_ON_DURATION_MINUTES);
+    var minOnDuration = TimeSpan.FromMinutes(DEFAULT_MIN_ON_DURATION_MINUTES);
     if (_currentCall != HvacCall.Dwell && time.GetUtcNow() - _lastCallChangeAt < minOnDuration)
       logger.LogWarning(
         "Reverting control immediately even though Minimum On-Time ({RequiredMinutes}m) has not elapsed.",

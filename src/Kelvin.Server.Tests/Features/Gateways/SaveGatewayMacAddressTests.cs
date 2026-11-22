@@ -75,7 +75,7 @@ public class SaveGatewayMacAddressTests
         var cache = new MemoryCache(new MemoryCacheOptions());
         cache.Set(
             GatewayCache.Key,
-            new GetGatewayResponse("11:22:33:44:55:66", null, null, null, null, null, null),
+            new GetGatewayResponse("11:22:33:44:55:66", null, null, null, null),
             TimeSpan.FromHours(24)
         );
 

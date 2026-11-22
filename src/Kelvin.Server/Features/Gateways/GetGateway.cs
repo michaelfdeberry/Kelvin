@@ -12,9 +12,7 @@ public record GetGatewayResponse(
   int? HeatingPin,
   int? FanPin,
   int? CoolingPin,
-  int? ControlPin,
-  int? MinimumOffDurationMinutes,
-  int? MinimumOnDurationMinutes
+  int? ControlPin
 );
 
 public static class GatewayCache
@@ -43,9 +41,7 @@ public class GetGatewayHandler(KelvinContext context, IMemoryCache cache) : IHan
       gateway.HeatingPin,
       gateway.FanPin,
       gateway.CoolingPin,
-      gateway.ControlPin,
-      gateway.MinimumOffDurationMinutes,
-      gateway.MinimumOnDurationMinutes
+      gateway.ControlPin
     );
 
     cache.Set(GatewayCache.Key, response, TimeSpan.FromHours(24));

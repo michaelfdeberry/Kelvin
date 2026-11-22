@@ -153,12 +153,6 @@ namespace Kelvin.Server.Data.Migrations
                     b.Property<string>("MacAddress")
                         .HasColumnType("TEXT");
 
-                    b.Property<int?>("MinimumOffDurationMinutes")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int?>("MinimumOnDurationMinutes")
-                        .HasColumnType("INTEGER");
-
                     b.Property<long?>("UpdatedAt")
                         .HasColumnType("INTEGER");
 

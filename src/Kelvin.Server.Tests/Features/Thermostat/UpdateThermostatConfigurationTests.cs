@@ -145,7 +145,7 @@ public class UpdateThermostatConfigurationTests
         context.ChangeTracker.Clear();
 
         var migrator = context.GetService<IMigrator>();
-        var previousMigration = context.Database.GetMigrations().SkipLast(1).Last();
+        const string previousMigration = "20261104050709_RemoveHmiSharedSensorFields";
         await migrator.MigrateAsync(previousMigration);
         await migrator.MigrateAsync();
 

@@ -42,7 +42,7 @@ public class KelvinContext(DbContextOptions<KelvinContext> options) : DbContext(
   }
 
   /// <summary>
-  /// Registers an existing, pre-migration database with EF Core by treating the current schema as the baseline.
+  /// Registers an existing, pre-migration database with EF Core using the last schema supported by the legacy baseline.
   /// Databases that already have EF migration history are left to <see cref="RelationalDatabaseFacadeExtensions.MigrateAsync"/> for
   /// normal pending-migration handling.
   /// </summary>
@@ -74,11 +74,10 @@ public class KelvinContext(DbContextOptions<KelvinContext> options) : DbContext(
       return;
     }
 
-    var migrations = context.Database.GetMigrations().ToList();
-    if (migrations.Count == 0)
-    {
-      return;
-    }
+    const string legacyBaseline = "20261110232931_AddThermostatFanMode";
+    var migrations = context.Database.GetMigrations().TakeWhile(migration => string.CompareOrdinal(migration, legacyBaseline) <= 0).ToList();
+    if (!migrations.Contains(legacyBaseline))
+      throw new InvalidOperationException($"Legacy baseline migration {legacyBaseline} was not found.");
 
     await context.Database.ExecuteSqlRawAsync(
       """
