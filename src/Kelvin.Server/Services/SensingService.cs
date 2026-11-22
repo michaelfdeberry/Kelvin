@@ -86,10 +86,16 @@ public class SensingService(
         if (replaySignal)
         {
           await _environmentLock.WaitAsync(stoppingToken);
-          // Process the last reading to determine, done so the thermostat service will reevaluate
-          // the reading to determine if there should be a state change.
-          await UpdateReadingsAsync(stoppingToken);
-          _environmentLock.Release();
+          try
+          {
+            // Process the last reading to determine, done so the thermostat service will reevaluate
+            // the reading to determine if there should be a state change.
+            await UpdateReadingsAsync(stoppingToken);
+          }
+          finally
+          {
+            _environmentLock.Release();
+          }
         }
       }
       catch (OperationCanceledException)
