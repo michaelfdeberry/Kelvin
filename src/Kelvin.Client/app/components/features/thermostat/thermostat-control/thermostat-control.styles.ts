@@ -112,12 +112,18 @@ const thermostatControlStyles = css`
   .thermostat__air-quality-item {
     font-size: 0.875rem;
 
+    .text-muted {
+      font-family: var(--font-family);
+      font-size: 0.8rem;
+    }
+
     .thermostat__air-quality-value {
       margin-top: 0.25rem;
       font-size: 1.5rem;
       color: unset;
 
       .unit {
+        color: var(--text-muted);
         font-size: 0.75rem;
       }
     }
