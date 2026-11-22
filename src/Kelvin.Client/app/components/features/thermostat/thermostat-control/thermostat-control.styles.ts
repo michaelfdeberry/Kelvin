@@ -115,6 +115,12 @@ const thermostatControlStyles = css`
     .text-muted {
       font-family: var(--font-family);
       font-size: 0.8rem;
+      line-height: 1.2;
+
+      /* A subscript would otherwise grow the line box and push this reading's value down. */
+      sub {
+        line-height: 0;
+      }
     }
 
     .thermostat__air-quality-value {

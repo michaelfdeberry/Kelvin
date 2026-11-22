@@ -63,12 +63,17 @@ const sensorCardStyles = css`
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.125rem;
+    gap: 0.25rem;
   }
 
   .sensor-card__reading-label {
     color: var(--text-muted);
     font-size: 0.8rem;
+    line-height: 1.2;
+
+    sub {
+      line-height: 0;
+    }
   }
 
   .sensor-card__reading-value {

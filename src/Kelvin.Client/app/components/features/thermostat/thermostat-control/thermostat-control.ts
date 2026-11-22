@@ -232,16 +232,16 @@ export class ThermostatControl extends LitElement {
             </div>
           </div>
           <div class="thermostat__air-quality ">
+            <div class="thermostat__air-quality-item">
+              <div class="text-muted">CO<sub>2</sub></div>
+              <div class="thermostat__air-quality-value">${this.environment.cO2LevelPpm?.toFixed(1)}<span class="unit">ppm</span></div>
+            </div>
             <div
               class=${classMap({ 'thermostat__air-quality-item': true, 'thermostat__air-quality-item--humidifying': this.isHumidifierRunning })}
               title=${this.isHumidifierRunning ? 'The humidifier is enabled' : ''}
             >
               <div class="text-muted">Humidity${when(this.isHumidifierRunning, () => html`<span aria-hidden="true">💧</span> `)}</div>
               <div class="thermostat__air-quality-value">${this.environment.humidityPercentage?.toFixed(1)}<span class="unit">%</span></div>
-            </div>
-            <div class="thermostat__air-quality-item">
-              <div class="text-muted">CO<sub>2</sub></div>
-              <div class="thermostat__air-quality-value">${this.environment.cO2LevelPpm?.toFixed(1)}<span class="unit">ppm</span></div>
             </div>
           </div>
         </div>

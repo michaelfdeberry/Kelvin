@@ -14,5 +14,7 @@ public class WeatherCurrent
 
   public int WeatherCode { get; set; }
 
+  public bool IsDay { get; set; } = true;
+
   public string Summary { get; set; } = string.Empty;
 }

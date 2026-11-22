@@ -30,3 +30,19 @@ export const WEATHER_ICONS: Record<string, string> = {
   'Thunderstorm with heavy hail': '⛈️',
   Unknown: '❓',
 };
+
+// Overrides for the entries in WEATHER_ICONS that depict the sun; everything else is used as-is at night.
+export const NIGHT_WEATHER_ICONS: Record<string, string> = {
+  'Clear sky': '🌙',
+  'Mainly clear': '🌙',
+  'Partly cloudy': '🌙☁️',
+  'Light drizzle': '🌧️',
+  'Moderate drizzle': '🌧️',
+  'Slight rain': '🌧️',
+  'Slight rain showers': '🌧️',
+};
+
+export function getWeatherIcon(summary: string, isDay = true): string {
+  const night = isDay ? undefined : NIGHT_WEATHER_ICONS[summary];
+  return night ?? WEATHER_ICONS[summary] ?? WEATHER_ICONS['Unknown']!;
+}

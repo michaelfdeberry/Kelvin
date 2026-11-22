@@ -23,5 +23,8 @@ public sealed partial class OpenMeteoWeatherApi
 
     [JsonPropertyName("wind_speed_10m")]
     public float WindSpeed10m { get; set; }
+
+    [JsonPropertyName("is_day")]
+    public int IsDay { get; set; } = 1;
   }
 }

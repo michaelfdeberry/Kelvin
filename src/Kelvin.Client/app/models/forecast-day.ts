@@ -5,6 +5,7 @@ export type WeatherCurrent = {
   humidity: number;
   windSpeedKph: number;
   weatherCode: number;
+  isDay: boolean;
   summary: string;
 };
 

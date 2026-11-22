@@ -66,8 +66,8 @@ export class SensorCard extends LitElement {
 
     return html`
       <div class="sensor-card__readings">
-        ${when(this.sensor?.hasHumiditySensor, () => this.renderReading('Humidity', this.reading?.humidityPercentage, '%', 1))}
         ${when(this.sensor?.hasCO2Sensor, () => this.renderReading(html`CO<sub>2</sub>`, this.reading?.cO2LevelPpm, 'ppm'))}
+        ${when(this.sensor?.hasHumiditySensor, () => this.renderReading('Humidity', this.reading?.humidityPercentage, '%', 1))}
       </div>
     `;
   }
