@@ -15,7 +15,17 @@ export class Temperature extends LitElement {
     css`
       :host {
         display: inline-flex;
-        color: inherit;
+        align-items: flex-end;
+      }
+
+      .value {
+        color: var(--value-color, inherit);
+        font-size: inherit;
+      }
+
+      .unit {
+        color: var(--unit-color, var(--value-color, var(--text-muted)));
+        font-size: 0.95em;
       }
     `,
   ];
@@ -32,10 +42,10 @@ export class Temperature extends LitElement {
 
     const temp = presentAsPreferredUnit(this.preferences.temperatureUnit, this.temperature, 1);
     return html`
-      <span class="number">${temp}</span>
+      <span class="value number">${temp}</span>
       ${when(
         this.showUnit,
-        () => getPreferredUnit(this.preferences.temperatureUnit),
+        () => html`<span class="unit">${getPreferredUnit(this.preferences.temperatureUnit)}</span>`,
         () => html`°`,
       )}
     `;

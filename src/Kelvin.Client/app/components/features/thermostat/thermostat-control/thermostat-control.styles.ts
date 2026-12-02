@@ -228,6 +228,10 @@ const thermostatControlStyles = css`
       height: auto;
     }
 
+    .thermostat__temps {
+      margin-bottom: 1rem;
+    }
+
     .thermostat__state {
       flex-direction: column;
     }
