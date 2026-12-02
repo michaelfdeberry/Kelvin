@@ -603,6 +603,129 @@ public class ThermostatServiceTests
         await harness.StopAsync();
     }
 
+    [Theory]
+    [InlineData(RunType.Heating, false)]
+    [InlineData(RunType.Cooling, false)]
+    [InlineData(RunType.Heating, true)]
+    [InlineData(RunType.Cooling, true)]
+    public async Task Automatic_HysteresisFallback_PreservesActiveCallUntilStopThreshold(
+        RunType type,
+        bool invalidForecastRange
+    )
+    {
+        var harness = new ThermostatServiceHarness();
+        var heating = type == RunType.Heating;
+        var activeState = heating ? ControlState.Heating : ControlState.Cooling;
+        var startTemperature = heating ? 19.75f : 24.25f;
+        var insideStartThreshold = heating ? 19.875f : 24.125f;
+        var insideStopThreshold = heating ? 20.125f : 23.875f;
+        var stopTemperature = heating ? 20.25f : 23.75f;
+        harness.SetThermostat(
+            ThermostatFixtures.CreateThermostat(
+                RunMode.Automatic,
+                hysteresisC: 0.5f,
+                heatingLockoutC: invalidForecastRange ? 5f : null,
+                coolingLockoutC: invalidForecastRange ? 9f : null,
+                setPoints:
+                [
+                    ThermostatFixtures.CreateSetPoint(RunType.Heating, 20f),
+                    ThermostatFixtures.CreateSetPoint(RunType.Cooling, 24f),
+                ]
+            )
+        );
+        if (invalidForecastRange)
+        {
+            harness.SetWeatherForecast(heating ? 3f : 30f);
+        }
+
+        await harness.StartAsync();
+        try
+        {
+            await harness.PushEnvironmentAsync(ThermostatFixtures.CreateEnvironment(insideStartThreshold));
+            harness.WrittenStates.ShouldBe([ControlState.Enable, ControlState.Dwell]);
+            harness.WrittenMessages.Clear();
+
+            await harness.PushEnvironmentAsync(ThermostatFixtures.CreateEnvironment(startTemperature));
+            harness.WrittenStates.ShouldBe([ControlState.Enable, activeState]);
+            harness.WrittenMessages.Clear();
+
+            await harness.PushEnvironmentAsync(ThermostatFixtures.CreateEnvironment(insideStartThreshold));
+            harness.WrittenStates.ShouldBe([ControlState.Enable, activeState]);
+            harness.WrittenMessages.Clear();
+
+            await harness.PushEnvironmentAsync(ThermostatFixtures.CreateEnvironment(insideStopThreshold));
+            harness.WrittenStates.ShouldBe([ControlState.Enable, activeState]);
+            harness.WrittenMessages.Clear();
+
+            await harness.PushEnvironmentAsync(ThermostatFixtures.CreateEnvironment(stopTemperature));
+            harness.WrittenStates.ShouldBe([ControlState.Enable, ControlState.Dwell]);
+            harness.WrittenMessages.Clear();
+
+            await harness.PushEnvironmentAsync(ThermostatFixtures.CreateEnvironment(insideStartThreshold));
+            harness.WrittenStates.ShouldBe([ControlState.Enable, ControlState.Dwell]);
+            harness.WrittenMessages.Clear();
+
+            await harness.PushEnvironmentAsync(ThermostatFixtures.CreateEnvironment(startTemperature));
+            harness.WrittenStates.ShouldBe([ControlState.Enable, activeState]);
+            harness.EmergencyShutdowns.ShouldBeEmpty();
+        }
+        finally
+        {
+            await harness.StopAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData(RunType.Heating)]
+    [InlineData(RunType.Cooling)]
+    public async Task Automatic_ForecastOutageAndRecovery_PreserveActiveCallWithinHysteresis(RunType type)
+    {
+        var harness = new ThermostatServiceHarness();
+        var heating = type == RunType.Heating;
+        var activeState = heating ? ControlState.Heating : ControlState.Cooling;
+        var forecastTemperature = heating ? 3f : 30f;
+        harness.SetThermostat(
+            ThermostatFixtures.CreateThermostat(
+                RunMode.Automatic,
+                hysteresisC: 0.5f,
+                heatingLockoutC: 5f,
+                coolingLockoutC: 25f,
+                setPoints:
+                [
+                    ThermostatFixtures.CreateSetPoint(RunType.Heating, 20f),
+                    ThermostatFixtures.CreateSetPoint(RunType.Cooling, 24f),
+                ]
+            )
+        );
+        harness.SetWeatherForecast(forecastTemperature);
+
+        await harness.StartAsync();
+        try
+        {
+            await harness.PushEnvironmentAsync(ThermostatFixtures.CreateEnvironment(heating ? 19.75f : 24.25f));
+            harness.WrittenStates.ShouldBe([ControlState.Enable, activeState]);
+            harness.WrittenMessages.Clear();
+
+            harness.SetWeatherFailure(GetWeatherForecastErrors.ForecastNotFound);
+            await harness.PushEnvironmentAsync(ThermostatFixtures.CreateEnvironment(heating ? 20f : 24f));
+            harness.WrittenStates.ShouldBe([ControlState.Enable, activeState]);
+            harness.WrittenMessages.Clear();
+
+            harness.SetWeatherForecast(forecastTemperature);
+            await harness.PushEnvironmentAsync(ThermostatFixtures.CreateEnvironment(heating ? 20.125f : 23.875f));
+            harness.WrittenStates.ShouldBe([ControlState.Enable, activeState]);
+            harness.WrittenMessages.Clear();
+
+            await harness.PushEnvironmentAsync(ThermostatFixtures.CreateEnvironment(heating ? 20.25f : 23.75f));
+            harness.WrittenStates.ShouldBe([ControlState.Enable, ControlState.Dwell]);
+            harness.EmergencyShutdowns.ShouldBeEmpty();
+        }
+        finally
+        {
+            await harness.StopAsync();
+        }
+    }
+
     [Fact]
     public async Task Heating_StartThresholdIsInclusive_AndStopThresholdIsExclusive()
     {

@@ -127,8 +127,13 @@ public class ThermostatService(
         return false;
       }
 
-      isHeatingMode = heatingTargetTemp is not null && environment.TemperatureC <= (heatingTargetTemp - hysteresisOffset);
-      isCoolingMode = coolingTargetTemp is not null && environment.TemperatureC >= (coolingTargetTemp + hysteresisOffset);
+      // Keep the active mode selected so ProcessHeating/ProcessCooling can apply its stop threshold.
+      isHeatingMode =
+        _activeCall == ControlState.Heating
+        || (_activeCall == ControlState.Dwell && environment.TemperatureC <= (heatingTargetTemp - hysteresisOffset));
+      isCoolingMode =
+        _activeCall == ControlState.Cooling
+        || (_activeCall == ControlState.Dwell && environment.TemperatureC >= (coolingTargetTemp + hysteresisOffset));
       return true;
     }
 
