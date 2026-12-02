@@ -22,7 +22,7 @@
 
 // Wake cadence for the periodic sensor read. Longer intervals cut the fixed per-wake
 // boot/radio overhead proportionally, which dominates this device's battery budget.
-#define TIMER_WAKE_INTERVAL_S 60ULL
+#define TIMER_WAKE_INTERVAL_S 30ULL
 
 // How often a reading is sent even when nothing changed enough to trigger an update.
 // Must stay a whole multiple of the wake interval; the server and gateway assume 5 minutes.

@@ -6,7 +6,7 @@
 // EnvironmentMonitor's shouldSendUpdate() is shared with Node, so it reuses the same knobs even though this
 // panel uses light sleep: TIMER_WAKE_INTERVAL_S is really "how often we poll the sensor in
 // loop()", HEARTBEAT_INTERVAL_S is "send a reading even if nothing changed" - must stay a whole multiple.
-#define TIMER_WAKE_INTERVAL_S 60ULL
+#define TIMER_WAKE_INTERVAL_S 30ULL
 #define HEARTBEAT_INTERVAL_S 300ULL
 
 #define DISPLAY_IDLE_TIMEOUT_MS 60000UL
