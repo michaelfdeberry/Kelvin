@@ -1,6 +1,6 @@
 # Kelvin Humidifier
 
-Firmware for the Kelvin humidifier controller. An ESP32, powered over USB, receives the humidifier state the server pushes through the Gateway and drives the solenoid relay from it. Wiring and power are covered in [Kelvin Humidifier Wiring Diagram.md](../../../docs/Kelvin%20Humidifier%20Wiring%20Diagram.md).
+Firmware for the Kelvin humidifier controller. An ESP32, powered from the heat-switched humidifier transformer through a 24V AC to 5V DC converter, receives the humidifier state the server pushes through the Gateway and drives the solenoid relay from it. Wiring and power are covered in [Kelvin Humidifier Diagram.md](../../../docs/Kelvin%20Humidifier%20Diagram.md).
 
 ## Board
 
@@ -37,7 +37,7 @@ arduino-cli compile --fqbn "esp32:esp32:esp32" --libraries "src/Kelvin.Devices" 
 - Releases the relay if no `State` has arrived for `STATE_TIMEOUT_MS` (2 minutes). The server resends every 30 seconds while the humidifier should run.
 - Retries starting ESP-NOW every `COMMUNICATOR_RETRY_MS` (5 seconds) if it fails at boot.
 - Ignores frames that don't come from the Gateway's MAC address.
-- Boots with the relay released. The solenoid's 24V AC comes from the humidifier transformer, which is only energized while the furnace heats, so the valve can't open outside a heating cycle regardless of the relay.
+- Boots with the relay released each time the heat-switched transformer powers the controller. When heating stops, power loss releases the relay and stops communication until the next heating cycle.
 
 ## Protocol
 
@@ -66,6 +66,12 @@ The Gateway relays these frames without inspecting them. Every check-in and ackn
 5. The outdoor temperature is at or below the warmest configured threshold.
 6. The average indoor humidity across enabled sensors is below the target for that outdoor temperature. Once running it stays on until the target is reached; once off it waits until 2% below the target.
 7. No single sensor is at or above the target while also 5% above the average.
+
+If the legacy thermostat calls for heat, the transformer can still power the controller, but the server keeps the relay off unless Kelvin is in control and calling for heat.
+
+When Kelvin is in control and the call stops heating, the controller is assumed to have lost power: the server sends one final off state, then drops the device's reported running state right away instead of waiting for the 150 second report timeout. Under the legacy thermostat the device may still be powered, so the off state keeps being sent until it's acknowledged.
+
+The Devices settings page flags a device (⚠️) only while heating: when it hasn't checked in since the heating call began (after a 2 minute grace period for boot), or has gone quiet for over 6 minutes mid-cycle. Silence between heating cycles isn't flagged.
 
 ## Configuration
 

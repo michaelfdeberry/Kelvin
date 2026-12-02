@@ -11,10 +11,11 @@ CLI simulator for manually testing Kelvin with gateway-like sensor packets.
 - Starts with 1 simulated HMI (wall panel) by default. Each HMI sends its onboard reading every
   interval (registering it with the server), can send thermostat commands on demand, and prints every
   downlink message the server sends it (thermostat state, control state, environment readings).
-- Starts with 1 simulated humidifier by default. Like the firmware it's always powered, sends a
-  `KHUM` check-in immediately and every 5 minutes, and applies and acknowledges every state the
-  server pushes. The relay releases if no state arrives for 2 minutes. Humidifier traffic is
-  independent of `--interval` and the ambient scenario.
+- Starts with 1 simulated humidifier by default. It is powered only while the last polled server
+  control state is enabled and calling for heat; the ambient scenario does not control its power.
+  At each power-up it sends a `KHUM` check-in, then checks in every 5 minutes and applies and
+  acknowledges every state the server pushes. The relay releases on power loss or if no state arrives
+  for 2 minutes. Server state is polled at `--interval`; between polls humidifier traffic runs independently.
 - Uses a shared ambient temperature that rises/falls gradually, plus per-sensor room drift.
 - Polls Kelvin.Server's `/api/thermostat` and `/api/control/state` endpoints so the `auto` scenario
   can track the server's real heating/cooling/idle state.

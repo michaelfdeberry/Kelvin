@@ -133,12 +133,14 @@ public class HumidifierTests : IDisposable
     }
 
     [Theory]
-    [InlineData(ControlState.Enable, ControlState.Dwell)]
-    [InlineData(ControlState.Enable, ControlState.Cooling)]
-    [InlineData(ControlState.Disable, ControlState.Heating)]
+    [InlineData(ControlState.Enable, ControlState.Dwell, false)]
+    [InlineData(ControlState.Enable, ControlState.Cooling, false)]
+    [InlineData(ControlState.Disable, ControlState.Heating, true)]
+    [InlineData(ControlState.Disable, ControlState.Dwell, true)]
     public async Task NotHeatingUnderKelvinControl_DisablesTheHumidifier(
         ControlState control,
-        ControlState call
+        ControlState call,
+        bool powered
     )
     {
         SetControl(control, call);
@@ -146,6 +148,7 @@ public class HumidifierTests : IDisposable
         var result = await EvaluateAsync(await AddDeviceAsync(), relayOn: true);
 
         result.Enabled.ShouldBeFalse();
+        result.Powered.ShouldBe(powered);
     }
 
     [Fact]
@@ -348,7 +351,8 @@ public class HumidifierTests : IDisposable
     [Fact]
     public async Task Sync_WhenOffButLastAcknowledgedRunning_SendsOffUntilAcknowledged()
     {
-        SetControl(ControlState.Enable, ControlState.Dwell);
+        // Under the legacy thermostat the device can still be powered, so it's expected to acknowledge.
+        SetControl(ControlState.Disable, ControlState.Dwell);
         await AddDeviceAsync();
         await ReportRelayAsync(true);
 
@@ -377,7 +381,7 @@ public class HumidifierTests : IDisposable
         (await SyncAsync(force: false)).ShouldBe(true);
 
         // The acknowledgement of the on state was lost, so the device is assumed to still be running.
-        SetControl(ControlState.Enable, ControlState.Dwell);
+        SetControl(ControlState.Disable, ControlState.Dwell);
         (await SyncAsync(force: false)).ShouldBe(false);
         (await SyncAsync(force: false)).ShouldBe(false);
 
@@ -391,10 +395,49 @@ public class HumidifierTests : IDisposable
         await AddDeviceAsync();
         (await SyncAsync(force: false)).ShouldBe(true);
 
-        SetControl(ControlState.Enable, ControlState.Dwell);
+        SetControl(ControlState.Disable, ControlState.Dwell);
         _harness.Time.Advance(HumidifierState.ReportTimeout + TimeSpan.FromSeconds(1));
 
         (await SyncAsync(force: false)).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(ControlState.Dwell)]
+    [InlineData(ControlState.Cooling)]
+    public async Task Sync_WhenHeatingStopsUnderKelvinControl_SendsOffOnceAndForgetsTheRunningState(
+        ControlState call
+    )
+    {
+        await AddDeviceAsync();
+        await ReportRelayAsync(true);
+        SetControl(ControlState.Enable, call);
+
+        (await SyncAsync(force: false)).ShouldBe(false);
+
+        // The device lost power with the transformer, so it's no longer shown as running or resent the off state.
+        ReportedRelayState().ShouldBe(false);
+        (await SyncAsync(force: false)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Sync_WhenHeatingStopsBeforeTheDeviceEverReported_DoesNotInventAState()
+    {
+        await AddDeviceAsync();
+        SetControl(ControlState.Enable, ControlState.Dwell);
+
+        (await SyncAsync(force: false)).ShouldBeNull();
+        ReportedRelayState().ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Sync_UnderTheLegacyThermostat_KeepsTheReportedRunningStateUntilItIsAcknowledged()
+    {
+        await AddDeviceAsync();
+        await ReportRelayAsync(true);
+        SetControl(ControlState.Disable, ControlState.Dwell);
+
+        (await SyncAsync(force: false)).ShouldBe(false);
+        ReportedRelayState().ShouldBe(true);
     }
 
     [Fact]

@@ -11,8 +11,10 @@ import settingsDevicesStyles from './settings-devices.styles.js';
 import editIcon from '../../../../../assets/icons/edit.svg?raw';
 import powerIcon from '../../../../../assets/icons/power.svg?raw';
 import trashIcon from '../../../../../assets/icons/trash.svg?raw';
+import { callContext } from '../../../../contexts/control-context.js';
 import { devicesContext, humidifiersContext } from '../../../../contexts/devices-context.js';
 import { events } from '../../../../events.js';
+import { ControlStateChange } from '../../../../models/control-state-change.js';
 import { Device, DeviceChange, Humidifier, UpdateDeviceRequest } from '../../../../models/devices.js';
 import resources from '../../../../services/api-resources.js';
 import { apiDelete, apiPost, apiPut } from '../../../../services/api.js';
@@ -21,8 +23,11 @@ import sharedStyles from '../../../../shared.styles.js';
 import { confirmModal } from '../../../shared/modal/modal-utilities.js';
 import { Modal } from '../../../shared/modal/modal.js';
 
-// Devices check in every 5 minutes; the extra minute absorbs clock drift so a healthy device never flashes stale.
+// Devices check in every 5 minutes while powered; the extra minute absorbs clock drift so a healthy device never flashes stale.
 const DEVICE_STALE_MS = 6 * 60 * 1000;
+// Devices are powered by the heat-switched transformer and check in as they boot, so one that hasn't reported this long after
+// a heating cycle began is considered missing.
+const HEATING_CHECK_IN_GRACE_MS = 2 * 60 * 1000;
 const STALE_REFRESH_MS = 30 * 1000;
 
 @customElement('app-settings-devices')
@@ -34,6 +39,9 @@ export class SettingsDevices extends LitElement {
 
   @consume({ context: humidifiersContext, subscribe: true })
   private humidifiers!: Humidifier[];
+
+  @consume({ context: callContext, subscribe: true })
+  private call?: Partial<ControlStateChange>;
 
   @query('app-modal')
   private modal?: Modal;
@@ -57,8 +65,20 @@ export class SettingsDevices extends LitElement {
     super.disconnectedCallback();
   }
 
-  private isStale(device: Device): boolean {
-    return !!device.lastSeenAt && Date.now() - new Date(device.lastSeenAt).getTime() > DEVICE_STALE_MS;
+  // Devices only have power while the furnace heats, so silence between heating cycles is expected. A device is only
+  // reported missing while heating: either it hasn't checked in since the cycle began, or it went quiet mid-cycle.
+  private staleReason(device: Device): string | undefined {
+    if (this.call?.state !== 'Heating' || !this.call.changedAt) return undefined;
+
+    const now = Date.now();
+    const heatingSince = new Date(this.call.changedAt).getTime();
+    const lastSeen = device.lastSeenAt ? new Date(device.lastSeenAt).getTime() : undefined;
+
+    if (lastSeen === undefined || lastSeen < heatingSince) {
+      return now - heatingSince > HEATING_CHECK_IN_GRACE_MS ? 'No check-in since heating began' : undefined;
+    }
+
+    return now - lastSeen > DEVICE_STALE_MS ? 'No check-in for over 6 minutes' : undefined;
   }
 
   private get editingDevice(): Device | undefined {
@@ -237,8 +257,9 @@ export class SettingsDevices extends LitElement {
                 </tr>
               </thead>
               <tbody>
-                ${this.devices.map(
-                  device => html`
+                ${this.devices.map(device => {
+                  const staleReason = this.staleReason(device);
+                  return html`
                     <tr>
                       <td data-label="Device"><span class="device-name">${device.name}</span></td>
                       <td data-label="Type">${device.type}</td>
@@ -250,10 +271,10 @@ export class SettingsDevices extends LitElement {
                       <td data-label="Address"><span class="address">${device.macAddress ?? 'N/A'}</span></td>
                       <td data-label="Last Seen">
                         <span
-                          class="last-seen ${this.isStale(device) ? 'last-seen--stale' : ''}"
-                          title=${this.isStale(device) ? 'No check-in for over 6 minutes' : ''}
+                          class="last-seen ${staleReason ? 'last-seen--stale' : ''}"
+                          title=${staleReason ?? ''}
                         >
-                          ${when(this.isStale(device), () => html`<span aria-hidden="true">⚠️</span>`)}
+                          ${when(!!staleReason, () => html`<span aria-hidden="true">⚠️</span>`)}
                           ${when(
                             !!device.lastSeenAt,
                             () => html`<app-date-time .dateTime=${device.lastSeenAt!}></app-date-time>`,
@@ -287,8 +308,8 @@ export class SettingsDevices extends LitElement {
                         </div>
                       </td>
                     </tr>
-                  `,
-                )}
+                  `;
+                })}
               </tbody>
             </table>
           </div>

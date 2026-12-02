@@ -41,11 +41,12 @@ public class SyncHumidifierHandler(
         : null;
 
     bool enabled;
+    var powered = true;
     try
     {
       var evaluation = await evaluateHumidifier.HandleAsync(new EvaluateHumidifierRequest(device.Id, relayOn ?? false), ct);
       enabled = evaluation.IsSuccess && evaluation.Value!.Enabled;
-
+      powered = evaluation.IsFailure || evaluation.Value!.Powered;
       if (evaluation.IsFailure)
       {
         logger.LogWarning("Humidifier {MacAddress} evaluation failed, turning it off: {Error}", device.MacAddress, evaluation.Error);
@@ -80,6 +81,15 @@ public class SyncHumidifierHandler(
     {
       await updateDeviceState.HandleAsync(
         new UpdateDeviceStateRequest(DeviceStateNames.Humidifier, DeviceEnabled: true, new HumidifierState(true), Commanded: true),
+        ct
+      );
+    }
+    // Once heating stops the transformer drops out, taking the device and its relay with it. It can't acknowledge the
+    // off state above, so don't keep showing it as running (and resending) until its report times out.
+    else if (!powered && relayOn == true)
+    {
+      await updateDeviceState.HandleAsync(
+        new UpdateDeviceStateRequest(DeviceStateNames.Humidifier, DeviceEnabled: true, new HumidifierState(false), Commanded: true),
         ct
       );
     }

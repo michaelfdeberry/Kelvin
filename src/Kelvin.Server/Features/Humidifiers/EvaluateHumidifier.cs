@@ -11,12 +11,18 @@ namespace Kelvin.Server.Features.Humidifiers;
 /// <param name="RelayOn">What the device reports its relay is doing now, used to apply hysteresis.</param>
 public record EvaluateHumidifierRequest(Guid DeviceId, bool RelayOn) : IRequest<EvaluateHumidifierResponse>;
 
+/// <param name="Powered">
+/// False when Kelvin is in control and not heating, so the heat-switched transformer is de-energized and the device has
+/// lost power. It can then neither report nor acknowledge anything. Under the legacy thermostat this stays true,
+/// since its heat call can still power the device.
+/// </param>
 public record EvaluateHumidifierResponse(
   bool Enabled,
   string Reason,
   float? HumidityPercentage = null,
   float? TargetHumidityPercentage = null,
-  float? OutdoorTemperatureC = null
+  float? OutdoorTemperatureC = null,
+  bool Powered = true
 );
 
 public static class EvaluateHumidifierErrors
@@ -55,13 +61,17 @@ public class EvaluateHumidifierHandler(
     if (!device.Enabled)
       return Off("The humidifier is disabled.");
 
+    // Checked before the season so power loss is reported regardless of why the humidifier is off.
+    var control = await getControlState.HandleAsync(new GetControlStateRequest(), ct);
+    if (control.IsFailure || control.Value!.ControlState != ControlState.Enable || control.Value.CallState != ControlState.Heating)
+    {
+      var powered = control.IsFailure || control.Value!.ControlState != ControlState.Enable;
+      return Off("The system is not heating.", powered: powered);
+    }
+
     var configuration = device.Configuration;
     if (!configuration.IsInSeason(time.GetLocalNow().Month))
       return Off("Outside of the humidification season.");
-
-    var control = await getControlState.HandleAsync(new GetControlStateRequest(), ct);
-    if (control.IsFailure || control.Value!.ControlState != ControlState.Enable || control.Value.CallState != ControlState.Heating)
-      return Off("The system is not heating.");
 
     // Evaluated on a short timer, so never wait on the weather service; ThermostatService keeps the cache warm.
     var forecast = await getWeatherForecast.HandleAsync(new GetWeatherForecastRequest(CachedOnly: true), ct);
@@ -102,8 +112,12 @@ public class EvaluateHumidifierHandler(
     );
   }
 
-  private static Result<EvaluateHumidifierResponse> Off(string reason, float? targetHumidity = null, float? outdoorTemperatureC = null) =>
-    Result<EvaluateHumidifierResponse>.Success(new EvaluateHumidifierResponse(false, reason, null, targetHumidity, outdoorTemperatureC));
+  private static Result<EvaluateHumidifierResponse> Off(
+    string reason,
+    float? targetHumidity = null,
+    float? outdoorTemperatureC = null,
+    bool powered = true
+  ) => Result<EvaluateHumidifierResponse>.Success(new EvaluateHumidifierResponse(false, reason, null, targetHumidity, outdoorTemperatureC, powered));
 }
 
 public class EvaluateHumidifierRegistration : IRegistration
