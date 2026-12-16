@@ -13,25 +13,18 @@ updates:
     directories:
       - '/src/Kelvin.Server'
       - '/src/Kelvin.Server.Tests'
-    schedule:
-      interval: 'weekly'
-    groups:
-      kelvin-server:
-        group-by: dependency-name
-        patterns:
-          - '*'
-
-  - package-ecosystem: 'nuget'
-    directories:
       - '/src/Kelvin.Simulator'
       - '/src/Kelvin.Simulator.Tests'
     schedule:
       interval: 'weekly'
     groups:
-      kelvin-simulator:
-        group-by: dependency-name
+      kelvin-dotnet:
         patterns:
           - '*'
+    ignore:
+      - dependency-name: 'Microsoft.OpenApi'
+        versions:
+          - '>= 3.0.0'
 
   - package-ecosystem: 'pip'
     directory: '/src/Kelvin.Devices/Kiosk'
