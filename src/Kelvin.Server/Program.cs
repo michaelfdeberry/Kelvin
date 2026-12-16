@@ -11,8 +11,7 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 
 const string DevelopmentCorsPolicy = "DevelopmentCors";
-var developmentCorsOrigins =
-  builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+var developmentCorsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
   ?? ["http://localhost:5173", "https://localhost:5173", "http://127.0.0.1:5173", "https://127.0.0.1:5173"];
 
 // Add services to the container.
@@ -23,13 +22,10 @@ if (builder.Environment.IsDevelopment())
 {
   builder.Services.AddCors(options =>
   {
-    options.AddPolicy(
-      DevelopmentCorsPolicy,
-      policy =>
-      {
-        policy.WithOrigins(developmentCorsOrigins).AllowAnyMethod().AllowAnyHeader().AllowCredentials();
-      }
-    );
+    options.AddPolicy(DevelopmentCorsPolicy, policy =>
+    {
+      policy.WithOrigins(developmentCorsOrigins).AllowAnyMethod().AllowAnyHeader().AllowCredentials();
+    });
   });
 }
 
@@ -54,17 +50,20 @@ builder.Services.AddHostedService<SensingService>();
 builder.Services.AddHostedService<ThermostatService>();
 builder.Services.AddHostedService<WeatherRefreshService>();
 builder.Services.AddSingleton<IFanArbiter, FanArbiter>();
+
+// Hosted services that are also event handlers must be resolved as singletons
+// A scoped factory registration makes the publish scope dispose the instance, which cancels BackgroundService's stopping token and ends ExecuteAsync.
 builder.Services.AddSingleton<RecirculationService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<RecirculationService>());
-builder.Services.AddScoped<IEventHandler<ControlStateChangedEvent>>(sp => sp.GetRequiredService<RecirculationService>());
+builder.Services.AddSingleton<IEventHandler<ControlStateChangedEvent>>(sp => sp.GetRequiredService<RecirculationService>());
 builder.Services.AddSingleton<BalancingService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<BalancingService>());
-builder.Services.AddScoped<IEventHandler<ControlStateChangedEvent>>(sp => sp.GetRequiredService<BalancingService>());
+builder.Services.AddSingleton<IEventHandler<ControlStateChangedEvent>>(sp => sp.GetRequiredService<BalancingService>());
 builder.Services.AddSingleton<DeviceIntegrationService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<DeviceIntegrationService>());
-builder.Services.AddScoped<IEventHandler<ControlStateChangedEvent>>(sp => sp.GetRequiredService<DeviceIntegrationService>());
-builder.Services.AddScoped<IEventHandler<DeviceChangedEvent>>(sp => sp.GetRequiredService<DeviceIntegrationService>());
-builder.Services.AddScoped<IEventHandler<DeviceDeletedEvent>>(sp => sp.GetRequiredService<DeviceIntegrationService>());
+builder.Services.AddSingleton<IEventHandler<ControlStateChangedEvent>>(sp => sp.GetRequiredService<DeviceIntegrationService>());
+builder.Services.AddSingleton<IEventHandler<DeviceChangedEvent>>(sp => sp.GetRequiredService<DeviceIntegrationService>());
+builder.Services.AddSingleton<IEventHandler<DeviceDeletedEvent>>(sp => sp.GetRequiredService<DeviceIntegrationService>());
 builder
   .Services.AddSignalR()
   .AddJsonProtocol(options =>
