@@ -61,11 +61,18 @@ ensure_node() {
 }
 
 ensure_pnpm() {
-  if command -v pnpm >/dev/null 2>&1 && pnpm --version >/dev/null 2>&1; then
-    return
+  if command -v pnpm >/dev/null 2>&1; then
+    local current_version
+    current_version="$(cd / && pnpm --version 2>/dev/null || true)"
+    current_version="${current_version//[[:space:]]/}"
+    if [[ "${current_version}" == "${PNPM_VERSION}" ]]; then
+      return
+    fi
+    echo "pnpm ${current_version:-unknown} does not match required ${PNPM_VERSION}. Upgrading."
+  else
+    echo "Installing pnpm ${PNPM_VERSION} globally."
   fi
 
-  echo "Installing pnpm ${PNPM_VERSION} globally."
   sudo npm install -g "pnpm@${PNPM_VERSION}"
   hash -r
 }
