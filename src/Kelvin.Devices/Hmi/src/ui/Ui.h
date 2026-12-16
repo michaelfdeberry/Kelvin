@@ -45,7 +45,7 @@ public:
   void applyEnvironmentReading(float temperatureC, float humidityPercentage);
 
   // level is a percentage, or -1 when unknown.
-  void applyBattery(int level, bool externalPower);
+  void applyBattery(int level, bool charging);
 
   // Called after the preferred temperature unit changes (Hmi.ino writes it to NVS first).
   void applyPreferences();

@@ -731,7 +731,7 @@ void Ui::commitSliderSetPoints()
   refreshDial();
 }
 
-void Ui::applyBattery(int level, bool externalPower)
+void Ui::applyBattery(int level, bool charging)
 {
   if (level < 0)
   {
@@ -745,7 +745,7 @@ void Ui::applyBattery(int level, bool externalPower)
                        : level > 12 ? LV_SYMBOL_BATTERY_1
                                     : LV_SYMBOL_BATTERY_EMPTY;
   char text[32];
-  snprintf(text, sizeof(text), "%s%s  %d%%", externalPower ? LV_SYMBOL_CHARGE "  " : "", symbol, level);
+  snprintf(text, sizeof(text), "%s%s  %d%%", charging ? LV_SYMBOL_CHARGE "  " : "", symbol, level);
   lv_label_set_text(batteryLabel, text);
 }
 

@@ -105,7 +105,7 @@ public class ReceiveHmiCommandHandler(
       TemperatureC = body.Float(1),
       HumidityPercentage = body.Float(2),
       CO2LevelPpm = (ushort)body.UInt(3, ushort.MaxValue),
-      BatteryLevelPercentage = body.Float(4),
+      BatteryLevelPercentage = body.OptionalFloat(4),
     };
 
   private async Task RegisterHmiAsync(string macAddress, CancellationToken ct)

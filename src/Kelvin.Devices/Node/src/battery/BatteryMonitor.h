@@ -12,4 +12,10 @@ public:
   void begin();
   battery_status getStatus();
   void enterShutdownMode();
+
+private:
+  // Decides whether the charger should be on, given a fresh supply and charge reading.
+  // Pass a level below 0 when the charge could not be read.
+  void updateCharging(bool externalPower, int level);
+  void applyCharging(bool enable);
 };

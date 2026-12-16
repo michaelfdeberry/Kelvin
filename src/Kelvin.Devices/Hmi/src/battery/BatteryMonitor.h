@@ -6,10 +6,11 @@
 struct battery_status
 {
   int level = -1; // percent, -1 when the reading could not be obtained
-  bool externalPower = false;
+  bool charging = false;
 };
 
-// Reads the external LC709203F at 0x0B on the panel's shared I2C bus.
+// Reads the external LC709203F at 0x0B on the panel's shared I2C bus. The gauge has no current sense
+// and no charger-status register, so charging is inferred from a sustained rise in the percentage.
 class BatteryMonitor
 {
 public:
@@ -24,10 +25,15 @@ private:
     using Adafruit_LC709203F::writeWord;
   };
 
+  bool configureGauge();
+
   FuelGauge gauge;
   TwoWire *bus = &Wire;
   bool initialized = false;
-  bool hasPreviousReading = false;
-  uint16_t previousPercentageTenths = 0;
+  // Set once a configured gauge has produced a valid reading, which is what makes it safe to assume
+  // on later failures that the profile writes landed and only the read glitched.
+  bool profileVerified = false;
+  bool hasBaseline = false;
+  int32_t baselineTenths = 0;
   bool charging = false;
 };

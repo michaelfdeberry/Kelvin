@@ -86,18 +86,24 @@ a depleted 10000mAh pack takes more than ten hours at 1A, before charge taper an
 Account for that limitation in the charging arrangement rather than assuming one cycle fully charges it.
 
 Battery percentage comes from the [LC709203F](https://www.adafruit.com/product/4712), not the Waveshare
-helper ADC. Firmware reports unknown (`-1`) on failed/invalid reads and retries on subsequent polls.
-`BATTERY_PACK_APA` in `Config.h` defaults to `0x36` (Adafruit's largest, 3000mAh preset); validate and
-calibrate it for the 10000mAh pack. It is not a capacity-in-mAh field. `BATTERY_TEMPERATURE_C` defaults
-to an assumed 25 C because THERM is unused. This is not temperature-based battery safety protection.
+helper ADC. Firmware reports unknown (`-1`) on failed/invalid reads and omits the battery field from that
+uplink, so the server keeps "no reading" rather than an empty battery. Once the gauge has produced one
+valid read, a later failed read only re-checks that the chip is still on the bus; a gauge that never
+answered gets its full configuration rewritten. `BATTERY_PACK_APA` in `Config.h` defaults to `0x36`
+(Adafruit's largest, 3000mAh preset); validate and calibrate it for the 10000mAh pack. It is not a
+capacity-in-mAh field. `BATTERY_TEMPERATURE_C` defaults to an assumed 25 C because THERM is unused.
+This is not temperature-based battery safety protection.
 
-There is no charger-status connection in this wiring. Firmware estimates the charging bolt from the
-fuel-gauge percentage: a rise sets `externalPower` true, a fall clears it, and equal readings retain
-the last state. Comparisons use the gauge's 0.1% resolution before display rounding. The first valid
-reading after boot establishes a baseline without a bolt; failed reads leave the tracked state and
-baseline unchanged. Light sleep preserves this history. The bolt can remain on at a flat 100% until
-a decline is observed, and small fluctuations can toggle it. It is an estimate, not proof of external
-power or active charging. The charger's own LEDs still indicate charging/fault state.
+There is no charger-status connection in this wiring, and the bq25185 has no I2C or firmware-visible
+enable, so charging cannot be gated in software. Firmware infers the charging bolt from the fuel-gauge
+percentage: a sustained rise of at least `BATTERY_CHARGE_DETECT_TENTHS` (default 1%, in the gauge's 0.1%
+units) sets `charging` true and a fall of that much clears it, with the baseline following each accepted
+move. Equal readings, smaller moves and failed reads leave the state and baseline unchanged. The first
+valid reading after boot establishes a baseline without a bolt, and light sleep preserves this history.
+The lag is the trade-off: on a 10000mAh pack a 1% move takes roughly 10-20 minutes, so the bolt appears
+that long after the charger does, and it can stay on at a flat 100% until a decline is observed. It is an
+estimate, not proof of external power or active charging. The charger's own LEDs still indicate
+charging/fault state.
 
 ## Telemetry
 

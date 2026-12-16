@@ -351,6 +351,18 @@ static void everyUplinkAndSmallBuffer()
   assert(Bytes(buffer + DeviceEnvelope::HEADER_SIZE, buffer + length) == Bytes({0xA2, 0, 1, 1, 0xF5}));
 }
 
+static void unknownBatteryLevelIsOmitted()
+{
+  uint8_t buffer[240];
+  size_t length = HmiCommandEncoder::encodeSensorReading(21.5f, 50, -1, buffer, sizeof(buffer));
+  assert(length > DeviceEnvelope::HEADER_SIZE);
+  HmiCbor::Map map;
+  assert(map.parse(buffer + DeviceEnvelope::HEADER_SIZE, length - DeviceEnvelope::HEADER_SIZE));
+  float value;
+  assert(map.number(1, value) && value == 21.5f);
+  assert(map.find(4) == nullptr);
+}
+
 static Bytes notificationVector()
 {
   return {0xA9, 0, 1, 1, 0x50, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
@@ -449,7 +461,8 @@ int main()
   allDownlinkStates();
   downlinkFailuresAreAtomic();
   everyUplinkAndSmallBuffer();
+  unknownBatteryLevelIsOmitted();
   notificationGoldenVectorAndDismissal();
   malformedNotificationsAreAtomicAndBounded();
-  puts("All 16 firmware protocol test groups passed.");
+  puts("All 17 firmware protocol test groups passed.");
 }

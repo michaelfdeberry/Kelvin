@@ -112,6 +112,11 @@ public sealed class HmiCborMap
     public float? NullableFloat(uint key) =>
         Reader(key).PeekState() == CborReaderState.Null ? null : Float(key);
 
+    // Unlike NullableFloat, an absent field is also null - for devices that omit an unknown value
+    // instead of spending bytes to send null.
+    public float? OptionalFloat(uint key) =>
+        fields.ContainsKey(key) ? NullableFloat(key) : null;
+
     public Guid? Id(uint key, bool nullable = false)
     {
         var reader = Reader(key);

@@ -5,11 +5,15 @@ namespace HmiCommandEncoder
 {
   size_t encodeSensorReading(float temperatureC, float humidityPercentage, float batteryLevelPercentage, uint8_t *buffer, size_t bufferSize)
   {
-    HmiCbor::Writer writer(buffer, bufferSize, HmiMessageType::SensorReading, 4);
+    // An unknown level is left out entirely rather than sent as a reading, so the server stores "no
+    // reading" instead of a -1% that clients render as an empty battery.
+    bool hasBattery = batteryLevelPercentage >= 0;
+    HmiCbor::Writer writer(buffer, bufferSize, HmiMessageType::SensorReading, hasBattery ? 4 : 3);
     writer.number(1, temperatureC);
     writer.number(2, humidityPercentage);
     writer.unsignedValue(3, 0);
-    writer.number(4, batteryLevelPercentage);
+    if (hasBattery)
+      writer.number(4, batteryLevelPercentage);
     return writer.finish();
   }
 

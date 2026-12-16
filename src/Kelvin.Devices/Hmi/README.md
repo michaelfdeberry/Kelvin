@@ -128,9 +128,19 @@ Do not connect competing USB power sources to the panel. Check converter startup
 load; Adafruit documents a startup-load limitation on the TPS61023 boost. The bq25185 also has a fixed
 six-hour charging safety timeout: a depleted 10000mAh pack cannot fully charge at 1A within one such cycle.
 
+Unlike the Node's BQ2562x, the bq25185 is a standalone charger: its charge current, battery regulation
+voltage and input current limit are set by resistors, and it has no I2C or any other pin the firmware can
+read or drive. There is therefore no charge enable to gate, so the panel cannot stop charging at a target
+percentage the way Node does. Set `VSET` to a lower regulation voltage (the chip supports 4.02V and 4.1V
+alongside 4.2V) if long storage life at a partial state of charge matters more than runtime.
+
 `BatteryMonitor` reads the gauge's percentage directly, rounded to a whole percent, with CRC-checked
 reads. Missing hardware, invalid readings or I2C errors produce `-1` (unknown), not an empty-battery
-reading; later polls retry initialization. The gauge stays operating while the ESP32 sleeps.
+reading, and that uplink omits the battery field entirely so the server stores "no reading" instead of
+an empty battery. Later polls retry: once the gauge has answered a valid read, a later failure only
+re-checks that it is still on the bus, because reconfiguring it would restart the gauge's own state-of-charge
+estimate. Only a gauge that never answered gets the full configuration again. The gauge stays operating
+while the ESP32 sleeps.
 
 Configuration in `Config.h`:
 
@@ -141,14 +151,19 @@ Configuration in `Config.h`:
 - `BATTERY_TEMPERATURE_C` defaults to 25 C. With no battery thermistor attached, firmware uses I2C
   temperature mode and supplies this fixed assumed pack temperature. Adjust it for the installation;
   this is not a battery-temperature measurement or charging-safety control.
+- `BATTERY_CHARGE_DETECT_TENTHS` defaults to `10`, a 1% move in the gauge's 0.1%-resolution percentage.
+  See the charging bolt below.
 
-The charging bolt is an estimate from successive valid fuel-gauge percentages at 0.1% resolution:
-an increase sets `externalPower` true and a decrease clears it. Equal readings retain the last state,
-including at 100%; the first reading after boot only establishes a baseline and starts without a bolt.
-Failed reads do not change the tracked state or baseline. Light sleep preserves both. Small fluctuations
-can change the indicator, and detection waits until the next battery poll observes a change.
-This is not a direct charger-status or external-power signal: the boosted USB supply is present on both
-battery and charger power, and the gauge itself cannot distinguish them.
+The charging bolt is inferred from successive valid fuel-gauge percentages, because the gauge has no
+current sense and no charger-status register. A single reading can move a few tenths of a percent just
+because display load sags the cell, so only a sustained move of at least `BATTERY_CHARGE_DETECT_TENTHS`
+changes the indicator: a rise that large sets `charging` true, a fall that large clears it, and the
+baseline then follows the reading so the next move is measured from there. Smaller moves, equal readings
+and failed reads leave the state and baseline alone; the first reading after boot only sets a baseline
+and starts without a bolt. Light sleep preserves both. On a 10000mAh pack, 1% is roughly 10-20 minutes of
+charge or discharge, so the bolt lags a real plug change by that much - raise the threshold for a steadier
+indicator, lower it for a faster one. This is still not a charger-status signal: the boosted USB supply is
+present on both battery and charger power, and the gauge itself cannot distinguish them.
 
 ## Screen timeout
 

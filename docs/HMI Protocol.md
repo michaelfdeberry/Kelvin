@@ -16,12 +16,13 @@ The CBOR library handles CBOR's own byte order; the envelope integers remain lit
 
 Every HMI payload in both directions is now CBOR schema version 1. The table lists the required fields
 in addition to key `0`, which is always the version. Nullable fields must be present, using CBOR `null`
-when unset. Booleans are CBOR booleans, not integer flags.
+when unset. Optional fields are omitted entirely when the device has no value, and readers treat a missing
+optional field as no value rather than a decode error. Booleans are CBOR booleans, not integer flags.
 
 | Message                   | Type   | Field Keys                                                                                                      |
 | ------------------------- | ------ | --------------------------------------------------------------------------------------------------------------- |
 | ThermostatStateChunk      | `0x01` | 1 mode, 2 fan enabled, 3 hysteresis, 4 heating lockout, 5 cooling lockout, 6 set-point array, 7 schedule array  |
-| SensorReading             | `0x02` | 1 temperature, 2 humidity, 3 CO2 (unsigned 16-bit range), 4 battery percentage                                  |
+| SensorReading             | `0x02` | 1 temperature, 2 humidity, 3 CO2 (unsigned 16-bit range), 4 battery percentage (optional)                       |
 | ControlStateChanged       | `0x03` | 1 state, 2 environment temperature, 3 target temperature, 4 humidity, 5 CO2; keys 2-5 nullable                  |
 | EnvironmentReadingChanged | `0x04` | 1 temperature, 2 humidity, 3 CO2 (float)                                                                        |
 | PreferencesChanged        | `0x05` | 1 temperature unit, 2 time format                                                                               |

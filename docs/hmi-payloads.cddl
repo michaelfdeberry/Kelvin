@@ -42,7 +42,7 @@ control-state = {
   * (6..4294967295) => any
 }
 preferences = {0: 1, 1: 0..1, 2: 0..1, * (3..4294967295) => any}
-sensor-reading = {0: 1, 1: float, 2: float, 3: 0..65535, 4: float, * (5..4294967295) => any}
+sensor-reading = {0: 1, 1: float, 2: float, 3: 0..65535, ? 4: float, * (5..4294967295) => any}
 set-mode = {0: 1, 1: run-mode, * (2..4294967295) => any}
 set-fan = {0: 1, 1: bool, * (2..4294967295) => any}
 set-set-point = {0: 1, 1: run-type, 2: float, * (3..4294967295) => any}
