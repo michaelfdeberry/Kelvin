@@ -38,9 +38,10 @@ dotnet dotnet-ef migrations add <MigrationName> --output-dir Data/Migrations
 dotnet dotnet-ef database update
 ```
 
-Runtime startup now applies migrations automatically with `Database.Migrate()`.
-For existing databases created before migrations were enabled, startup performs a one-time baseline by creating
-`__EFMigrationsHistory` and marking the current initial migration as applied, preserving existing data.
+Runtime startup applies migrations automatically with `Database.MigrateAsync()`. Databases without migration history
+are assumed to have the schema through `20261110232931_AddThermostatFanMode`; startup records that baseline before
+applying later migrations. Back up and verify older legacy databases before upgrading, because their schema may differ.
+The `dotnet dotnet-ef database update` command operates directly on EF migration history and does not run this baseline.
 
 ## Kelvin.Server Raspberry Pi Install
 

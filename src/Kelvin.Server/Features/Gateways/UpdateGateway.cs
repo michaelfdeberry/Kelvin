@@ -9,24 +9,13 @@ public record UpdateGatewayRequest(
   int? HeatingPin,
   int? FanPin,
   int? CoolingPin,
-  int? ControlPin,
-  int? MinimumOffDurationMinutes,
-  int? MinimumOnDurationMinutes
+  int? ControlPin
 ) : IRequest;
 
 public static class UpdateGatewayErrors
 {
   public static readonly Error NotFound = new("UpdateGateway.NotFound", "The gateway hasn't been registered yet. Ensure the gateway is connected.");
   public static readonly Error InvalidPin = new("UpdateGateway.InvalidPin", "The provided pin is invalid. Ensure the pin is a valid GPIO pin.");
-
-  public static readonly Error MinimumOffDurationTooShort = new(
-    "UpdateGateway.MinimumOffDurationTooShort",
-    "The minimum off duration is too short. Ensure the minimum off duration is at least 3 minutes."
-  );
-  public static readonly Error MinimumOnDurationTooShort = new(
-    "UpdateGateway.MinimumOnDurationTooShort",
-    "The minimum on duration is too short. Ensure the minimum on duration is at least 2 minutes."
-  );
 
   public static readonly Error OverlappingPins = new(
     "UpdateGateway.OverlappingPins",
@@ -42,12 +31,6 @@ public class UpdateGatewayHandler(KelvinContext context, IMemoryCache cache) : I
     if (gateway is null)
       return Result.Failure(UpdateGatewayErrors.NotFound);
 
-    if (request.MinimumOffDurationMinutes is int minOff && minOff < 3)
-      return Result.Failure(UpdateGatewayErrors.MinimumOffDurationTooShort);
-
-    if (request.MinimumOnDurationMinutes is int minOn && minOn < 2)
-      return Result.Failure(UpdateGatewayErrors.MinimumOnDurationTooShort);
-
     if (
       new[] { request.HeatingPin, request.FanPin, request.CoolingPin, request.ControlPin }
         .Where(pin => pin is not null)
@@ -60,8 +43,6 @@ public class UpdateGatewayHandler(KelvinContext context, IMemoryCache cache) : I
     gateway.FanPin = request.FanPin;
     gateway.CoolingPin = request.CoolingPin;
     gateway.ControlPin = request.ControlPin;
-    gateway.MinimumOffDurationMinutes = request.MinimumOffDurationMinutes;
-    gateway.MinimumOnDurationMinutes = request.MinimumOnDurationMinutes;
 
     await context.SaveChangesAsync(ct);
     cache.Remove(GatewayCache.Key);

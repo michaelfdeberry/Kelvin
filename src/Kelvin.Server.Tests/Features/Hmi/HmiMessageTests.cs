@@ -479,6 +479,51 @@ public class HmiMessageTests
                 .MustHaveHappenedOnceExactly();
     }
 
+    [Fact]
+    public async Task SensorReadingWithoutBatteryField_StoresNoBatteryLevel()
+    {
+        using var harness = new KelvinContextHarness();
+        await using var context = harness.CreateContext();
+        var sensor = A.Fake<IHandler<SaveSensorPacketRequest>>();
+        SaveSensorPacketRequest? sensorRequest = null;
+        A.CallTo(() => sensor.HandleAsync(A<SaveSensorPacketRequest>._, A<CancellationToken>._))
+            .Invokes(
+                (SaveSensorPacketRequest request, CancellationToken _) => sensorRequest = request
+            )
+            .Returns(Result.Success());
+        var handler = new ReceiveHmiCommandHandler(
+            context,
+            A.Fake<IHandler<UpdateThermostatRequest>>(),
+            A.Fake<IHandler<UpdateThermostatSettingsRequest, ThermostatSettingsPayload>>(),
+            sensor,
+            A.Fake<IHandler<SendHmiStateRequest>>(),
+            A.Fake<IHandler<Kelvin.Server.Features.Notifications.DismissNotificationRequest>>()
+        );
+        var body = HmiCbor.Encode(
+            3,
+            writer =>
+            {
+                writer.WriteUInt32(1);
+                HmiCbor.WriteFloat(writer, 21.5f);
+                writer.WriteUInt32(2);
+                HmiCbor.WriteFloat(writer, 50f);
+                writer.WriteUInt32(3);
+                writer.WriteUInt32(0);
+            }
+        );
+        var frame = Simulator.HmiProtocol.Envelope(
+            Simulator.HmiMessageType.SensorReading,
+            body
+        );
+
+        var result = await handler.HandleAsync(
+            new ReceiveHmiCommandRequest("AA:BB:CC:DD:EE:FF", frame)
+        );
+
+        result.IsSuccess.ShouldBeTrue();
+        sensorRequest.ShouldNotBeNull().SensorPacket.BatteryLevelPercentage.ShouldBeNull();
+    }
+
     [Theory]
     [InlineData(0x10, "A200010105")]
     [InlineData(0x11, "A200010101")]

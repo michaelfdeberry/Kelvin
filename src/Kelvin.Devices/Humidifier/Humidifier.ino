@@ -5,8 +5,8 @@
 #include "Config.h"
 #include "./src/protocol/HumidifierMessages.h"
 
-// Always powered (USB); the solenoid's 24V AC still only exists while the furnace heats. The server pushes the
-// relay state through the Gateway and the device acknowledges each one; otherwise it checks in periodically.
+// Powered from the heat-switched humidifier transformer. Each boot checks in through the Gateway; the server
+// pushes the relay state and the device acknowledges it, with periodic check-ins while power remains on.
 
 static Communicator communicator;
 static const uint8_t gatewayMac[6] = GATEWAY_MAC_ADDRESS_BYTES;

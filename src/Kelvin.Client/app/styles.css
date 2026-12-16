@@ -10,7 +10,7 @@
   --slider-cool: #819cbb;
   --slider-range: #708f7f;
   --border-radius: 6px;
-
+  --font-family: 'Segoe UI', system-ui, sans-serif;
   /* Shared by every form control so borders, focus and disabled states stay consistent */
   --control-height: 2.5rem;
   --control-border-color: var(--accent-idle);
@@ -52,6 +52,9 @@
   --accent-heat-pulse-fade: rgb(249 115 22 / 0%);
   --accent-danger-pulse: rgb(239 68 68 / 40%);
   --accent-danger-pulse-fade: rgb(239 68 68 / 0%);
+  --accent-info-overlay: rgb(147 197 253 / 20%);
+  --accent-info-pulse: rgb(147 197 253 / 40%);
+  --accent-info-pulse-fade: rgb(147 197 253 / 0%);
 
   /* Text on colored/accent backgrounds */
   --text-on-primary: #dbeafe;
@@ -65,7 +68,7 @@ body {
   min-height: 100%;
   background: var(--bg-dark);
   color: var(--text-main);
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font-family);
 }
 
 /* Kiosk: fixed 1280x800 touch panel, no scrolling or text selection. */

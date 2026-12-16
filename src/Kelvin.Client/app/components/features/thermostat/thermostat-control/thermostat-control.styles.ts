@@ -112,12 +112,24 @@ const thermostatControlStyles = css`
   .thermostat__air-quality-item {
     font-size: 0.875rem;
 
+    .text-muted {
+      font-family: var(--font-family);
+      font-size: 0.8rem;
+      line-height: 1.2;
+
+      /* A subscript would otherwise grow the line box and push this reading's value down. */
+      sub {
+        line-height: 0;
+      }
+    }
+
     .thermostat__air-quality-value {
       margin-top: 0.25rem;
       font-size: 1.5rem;
       color: unset;
 
       .unit {
+        color: var(--text-muted);
         font-size: 0.75rem;
       }
     }
@@ -214,6 +226,10 @@ const thermostatControlStyles = css`
   @media (max-width: 768px) {
     .thermostat {
       height: auto;
+    }
+
+    .thermostat__temps {
+      margin-bottom: 1rem;
     }
 
     .thermostat__state {

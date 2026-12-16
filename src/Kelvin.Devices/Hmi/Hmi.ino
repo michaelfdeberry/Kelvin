@@ -143,7 +143,7 @@ void sendReadingIfNeeded()
 
   battery_status battery = batteryMonitor.getStatus();
   payload.batteryLevel = battery.level;
-  ui.applyBattery(battery.level, battery.externalPower);
+  ui.applyBattery(battery.level, battery.charging);
 
   // The UI reflects every fresh reading immediately, independent of the send-throttling below.
   ui.applyEnvironmentReading(payload.temperature, payload.humidity);

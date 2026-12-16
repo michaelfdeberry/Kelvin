@@ -11,8 +11,8 @@ internal enum HumidifierMessageType : byte
 }
 
 /// <summary>
-/// Mirrors the humidifier firmware: always powered, checks in at boot and every 5 minutes, applies and
-/// acknowledges each pushed state, and releases the relay when the pushes stop.
+/// Mirrors the humidifier firmware: powered during heating, checks in at boot and every 5 minutes, applies and
+/// acknowledges each pushed state, and releases the relay when the pushes stop or power is lost.
 /// </summary>
 internal sealed class SimulatedHumidifier
 {
@@ -24,11 +24,30 @@ internal sealed class SimulatedHumidifier
     private DateTimeOffset? lastCheckInAt;
     private DateTimeOffset? lastStateAt;
 
+    public bool Powered { get; private set; }
     public bool RelayOn { get; private set; }
+
+    public void UpdatePower(ControlStateSnapshot? control)
+    {
+        var powered = control is { ControlState: "Enable", CallState: "Heating" };
+        if (Powered == powered)
+            return;
+
+        Powered = powered;
+        if (!powered)
+        {
+            RelayOn = false;
+            lastCheckInAt = null;
+            lastStateAt = null;
+        }
+    }
 
     /// <summary>Returns a CheckIn frame when one is due, otherwise null.</summary>
     public byte[]? Tick(DateTimeOffset now)
     {
+        if (!Powered)
+            return null;
+
         if (RelayOn && (lastStateAt is null || now - lastStateAt >= StateTimeout))
             RelayOn = false;
 
@@ -43,7 +62,8 @@ internal sealed class SimulatedHumidifier
     public byte[]? ReceiveState(byte[] payload, DateTimeOffset now)
     {
         if (
-            payload.Length <= FrameTag.Length
+            !Powered
+            || payload.Length <= FrameTag.Length
             || !payload.AsSpan(0, FrameTag.Length).SequenceEqual(FrameTag)
             || !DeviceEnvelope.TryDecode(
                 payload.AsSpan(FrameTag.Length),

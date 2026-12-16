@@ -12,8 +12,6 @@ public static class ControlFixtures
     public const int MinimumModeSwitchMinutes = 15;
 
     public static GetGatewayResponse CreateGateway(
-        int? minimumOnDurationMinutes = MinimumOnMinutes,
-        int? minimumOffDurationMinutes = MinimumOffMinutes,
         int? heatingPin = 17,
         int? coolingPin = 27,
         int? fanPin = 22,
@@ -24,8 +22,6 @@ public static class ControlFixtures
             heatingPin,
             fanPin,
             coolingPin,
-            controlPin,
-            minimumOffDurationMinutes,
-            minimumOnDurationMinutes
+            controlPin
         );
 }

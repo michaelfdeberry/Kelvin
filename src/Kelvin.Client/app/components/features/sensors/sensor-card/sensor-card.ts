@@ -46,41 +46,60 @@ export class SensorCard extends LitElement {
     return this.environmentReading?.areas?.[this.sensorId];
   }
 
+  private renderReading(label: TemplateResult | string, value: number | undefined, unit: string, digits?: number): TemplateResult {
+    return html`
+      <div class="sensor-card__reading">
+        <span class="sensor-card__reading-label">${label}</span>
+        <span class="sensor-card__reading-value number">
+          ${when(
+            value !== undefined && value !== null,
+            () => html`${digits === undefined ? value : value?.toFixed(digits)}<span class="unit">${unit}</span>`,
+            () => '--',
+          )}
+        </span>
+      </div>
+    `;
+  }
+
+  private renderReadings(isUnconfigured: boolean): TemplateResult | typeof nothing {
+    if (isUnconfigured) return nothing;
+
+    return html`
+      <div class="sensor-card__readings">
+        ${when(this.sensor?.hasCO2Sensor, () => this.renderReading(html`CO<sub>2</sub>`, this.reading?.cO2LevelPpm, 'ppm'))}
+        ${when(this.sensor?.hasHumiditySensor, () => this.renderReading('Humidity', this.reading?.humidityPercentage, '%', 1))}
+      </div>
+    `;
+  }
+
   private renderCardContent(isUnconfigured = false): TemplateResult | typeof nothing {
     if (!this.sensor) return nothing;
 
     return html`
-      <div class="sensor-card__title">
-        ${when(
-          isUnconfigured,
-          () => 'Tap to Configure',
-          () => this.sensor?.name ?? this.sensor?.macAddress ?? 'Unknown Sensor',
-        )}
+      <div class="sensor-card__header">
+        <div class="sensor-card__title">
+          ${when(
+            isUnconfigured,
+            () => 'Tap to Configure',
+            () => this.sensor?.name ?? this.sensor?.macAddress ?? 'Unknown Sensor',
+          )}
+        </div>
+        ${isUnconfigured ? html`<div class="badge badge--info">NEW SENSOR</div>` : this.renderBadges()}
       </div>
-      <div class="sensor-card__value">
-        ${when(
-          !!this.reading?.temperatureC,
-          () => html`
-            <app-temperature
-              .temperature=${this.reading?.temperatureC}
-              show-unit
-            ></app-temperature>
-          `,
-          () => html`<span class="sensor-card__no-value">--</span>`,
-        )}
-      </div>
-      <div class="sensor-card__subtitle number">
-        ${when(
-          !isUnconfigured && !!this.reading,
-          () => html`
-            ${when(this.sensor?.hasHumiditySensor, () => html`<div>${this.reading?.humidityPercentage.toFixed(1) ?? 0}% RH</div>`)}
-            ${when(this.sensor?.hasCO2Sensor, () => html`<div>${this.reading?.cO2LevelPpm ?? 0}ppm CO<sub>2</sub></div>`)}
-          `,
-          () => html`
-            <div>--</div>
-            <div>--</div>
-          `,
-        )}
+      <div class="sensor-card__body">
+        <div class="sensor-card__value">
+          ${when(
+            !!this.reading?.temperatureC,
+            () => html`
+              <app-temperature
+                .temperature=${this.reading?.temperatureC}
+                show-unit
+              ></app-temperature>
+            `,
+            () => html`<span class="sensor-card__no-value">--</span>`,
+          )}
+        </div>
+        ${this.renderReadings(isUnconfigured)}
       </div>
     `;
   }
@@ -122,7 +141,6 @@ export class SensorCard extends LitElement {
 
   override render() {
     const isOffline = this.isOffline();
-    const isBatteryLow = this.isBatteryLow();
     const isUnconfigured = !!this.sensor && !this.sensor?.name;
 
     return when(
@@ -136,7 +154,6 @@ export class SensorCard extends LitElement {
           })}"
           @click=${() => this.sensorEditor?.open()}
         >
-          <div class="badge badge--warning">NEW SENSOR</div>
           ${this.renderCardContent(isUnconfigured)}
         </button>
       `,
@@ -144,11 +161,10 @@ export class SensorCard extends LitElement {
         <div
           class="${classMap({
             'sensor-card': true,
-            'sensor-card--low-battery': isBatteryLow,
             'sensor-card--offline': isOffline,
           })}"
         >
-          ${this.renderBadges()} ${this.renderCardContent(isUnconfigured)}
+          ${this.renderCardContent(isUnconfigured)}
         </div>
       `,
     );

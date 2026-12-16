@@ -57,6 +57,24 @@ export class ThermostatControl extends LitElement {
 
   private currentControlState?: 'Heating' | 'Cooling';
 
+  private displayedTargetTempC?: number;
+
+  private targetRefreshTimer?: ReturnType<typeof setInterval>;
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.targetRefreshTimer = setInterval(() => {
+      if (!this.thermostat || !this.schedules || !this.setPoints) return;
+      if (this.thermostat.mode === 'Disabled' || this.thermostat.mode === 'Off') return;
+      if (this.getTargetTemp() !== this.displayedTargetTempC) this.requestUpdate();
+    }, 1000);
+  }
+
+  override disconnectedCallback(): void {
+    clearInterval(this.targetRefreshTimer);
+    super.disconnectedCallback();
+  }
+
   protected override willUpdate(): void {
     // this component really only cares about the call changes
     // so track the call state and temp independently
@@ -85,57 +103,47 @@ export class ThermostatControl extends LitElement {
      * I don't really like it being client side, but the set point is figured out in real time on the backend
      * when processing the temperature.
      */
-    let setPoint = this.controlTargetTempC;
     let mode = this.thermostat.mode;
 
-    if (!setPoint) {
-      if (mode === 'Automatic') {
-        // currentControlState can be dwell, or off, so check previousState too
-        if (this.currentControlState === 'Heating' || this.callState.previousState === 'Heating') {
-          mode = 'Heating';
-        } else if (this.currentControlState === 'Cooling' || this.callState.previousState === 'Cooling') {
-          mode = 'Cooling';
-        }
-      }
-
-      const now = new Date();
-      const isActive = (start: string, end: string) => {
-        const startDate = timestampToDate(start);
-        const endDate = timestampToDate(end);
-
-        if (startDate <= endDate) {
-          return now >= startDate && now <= endDate;
-        }
-        return now >= startDate || now <= endDate;
-      };
-
-      const findTarget = (mode: RunMode) => {
-        const schedule = this.schedules.find(s => s.type === mode && isActive(s.startTime, s.endTime));
-        const setPoint = this.setPoints.find(s => s.type === mode);
-        return schedule?.targetTemperatureC ?? setPoint?.targetTemperatureC;
-      };
-
-      if (mode === 'Heating') {
-        setPoint = findTarget('Heating');
-      } else if (mode === 'Cooling') {
-        setPoint = findTarget('Cooling');
-      }
+    if (mode === 'Automatic') {
+      const lastCall = this.currentControlState ?? this.callState.previousState;
+      if (lastCall === 'Heating' || lastCall === 'Cooling') mode = lastCall;
     }
 
-    return setPoint;
+    if (mode !== 'Heating' && mode !== 'Cooling') return this.controlTargetTempC;
+
+    const now = new Date();
+    const isActive = (start: string, end: string) => {
+      const startDate = timestampToDate(start);
+      const endDate = timestampToDate(end);
+
+      if (startDate <= endDate) {
+        return now >= startDate && now <= endDate;
+      }
+      return now >= startDate || now <= endDate;
+    };
+
+    const schedule = this.schedules.find(s => s.type === mode && isActive(s.startTime, s.endTime));
+    const setPoint = this.setPoints.find(s => s.type === mode);
+    return schedule?.targetTemperatureC ?? setPoint?.targetTemperatureC;
   }
 
   private renderSetpoint(): TemplateResult | typeof nothing {
-    if (this.thermostat.mode === 'Disabled' || this.thermostat.mode === 'Off') return nothing;
+    if (this.thermostat.mode === 'Disabled' || this.thermostat.mode === 'Off') {
+      this.displayedTargetTempC = undefined;
+      return nothing;
+    }
 
     const targetTemp = this.getTargetTemp();
-    if (!targetTemp) return nothing;
+    this.displayedTargetTempC = targetTemp;
+    if (targetTemp === undefined) return nothing;
 
     return html`
       Target
       <app-temperature
         .temperature=${targetTemp}
         show-unit
+        style="--value-color: var(--thermostat-accent)"
       ></app-temperature>
     `;
   }
@@ -232,16 +240,16 @@ export class ThermostatControl extends LitElement {
             </div>
           </div>
           <div class="thermostat__air-quality ">
+            <div class="thermostat__air-quality-item">
+              <div class="text-muted">CO<sub>2</sub></div>
+              <div class="thermostat__air-quality-value">${this.environment.cO2LevelPpm?.toFixed(1)}<span class="unit">ppm</span></div>
+            </div>
             <div
               class=${classMap({ 'thermostat__air-quality-item': true, 'thermostat__air-quality-item--humidifying': this.isHumidifierRunning })}
               title=${this.isHumidifierRunning ? 'The humidifier is enabled' : ''}
             >
               <div class="text-muted">Humidity${when(this.isHumidifierRunning, () => html`<span aria-hidden="true">💧</span> `)}</div>
               <div class="thermostat__air-quality-value">${this.environment.humidityPercentage?.toFixed(1)}<span class="unit">%</span></div>
-            </div>
-            <div class="thermostat__air-quality-item">
-              <div class="text-muted">CO<sub>2</sub></div>
-              <div class="thermostat__air-quality-value">${this.environment.cO2LevelPpm?.toFixed(1)}<span class="unit">ppm</span></div>
             </div>
           </div>
         </div>

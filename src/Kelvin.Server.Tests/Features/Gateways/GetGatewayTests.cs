@@ -42,8 +42,6 @@ public class GetGatewayTests
                     FanPin = 27,
                     CoolingPin = 22,
                     ControlPin = 23,
-                    MinimumOffDurationMinutes = 5,
-                    MinimumOnDurationMinutes = 3,
                 }
             );
             await context.SaveChangesAsync();
@@ -61,8 +59,6 @@ public class GetGatewayTests
         gateway.FanPin.ShouldBe(27);
         gateway.CoolingPin.ShouldBe(22);
         gateway.ControlPin.ShouldBe(23);
-        gateway.MinimumOffDurationMinutes.ShouldBe(5);
-        gateway.MinimumOnDurationMinutes.ShouldBe(3);
     }
 
     [Fact]

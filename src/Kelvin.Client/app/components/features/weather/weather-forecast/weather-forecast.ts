@@ -6,7 +6,7 @@ import { customElement } from 'lit/decorators.js';
 import { when } from 'lit/directives/when.js';
 
 import weatherForecastStyles from './weather-forecast.styles.js';
-import { WEATHER_ICONS } from './weather-icons.js';
+import { getWeatherIcon } from './weather-icons.js';
 import { defaultWeather, weatherContext } from '../../../../contexts/weather-context.js';
 import { WeatherForecastResponse, WeatherForecastDay } from '../../../../models/forecast-day.js';
 import sharedStyles from '../../../../shared.styles.js';
@@ -19,7 +19,7 @@ export class WeatherForecast extends LitElement {
   @consume({ context: weatherContext, subscribe: true })
   private forecast: WeatherForecastResponse | undefined = defaultWeather;
 
-  private renderItem(summary: string, label: string, high: number, low?: number) {
+  private renderItem(summary: string, label: string, high: number, low?: number, isDay = true) {
     return html`
       <div
         class="weather-forecast__day"
@@ -30,7 +30,7 @@ export class WeatherForecast extends LitElement {
           class="weather-forecast__icon"
           aria-hidden="true"
         >
-          ${WEATHER_ICONS[summary] ?? WEATHER_ICONS['Unknown']}
+          ${getWeatherIcon(summary, isDay)}
         </span>
         <span class="weather-forecast__temps">
           <app-temperature
@@ -59,8 +59,8 @@ export class WeatherForecast extends LitElement {
   }
 
   private renderCurrent(forecast: WeatherForecastResponse) {
-    const { summary, temperatureC } = forecast.current;
-    return this.renderItem(summary, 'Now', temperatureC);
+    const { summary, temperatureC, isDay } = forecast.current;
+    return this.renderItem(summary, 'Now', temperatureC, undefined, isDay);
   }
 
   override render() {

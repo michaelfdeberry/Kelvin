@@ -6,7 +6,7 @@
 // EnvironmentMonitor's shouldSendUpdate() is shared with Node, so it reuses the same knobs even though this
 // panel uses light sleep: TIMER_WAKE_INTERVAL_S is really "how often we poll the sensor in
 // loop()", HEARTBEAT_INTERVAL_S is "send a reading even if nothing changed" - must stay a whole multiple.
-#define TIMER_WAKE_INTERVAL_S 60ULL
+#define TIMER_WAKE_INTERVAL_S 30ULL
 #define HEARTBEAT_INTERVAL_S 300ULL
 
 #define DISPLAY_IDLE_TIMEOUT_MS 60000UL
@@ -26,6 +26,12 @@
 
 #define BATTERY_PACK_APA 0x36
 #define BATTERY_TEMPERATURE_C 25.0f
+
+// The gauge has no current sense, so charging is inferred from the percentage it reports. A single
+// reading can move a few tenths just from display load sagging the cell, so the charging indicator
+// only follows a sustained move of at least this much, in units of 0.1%. On a 10000mAh pack, 1% is
+// roughly 10-20 minutes of charge or discharge - the bolt lags a plug change by that much.
+#define BATTERY_CHARGE_DETECT_TENTHS 10
 
 // The SHT40 is wired to the board's I2C port, so it shares the IO_EXPANDER_SDA_PIN/SCL_PIN bus above
 // (address 0x44, set by EnvironmentMonitor::begin) - Hmi.ino passes that same Wire to the monitor.

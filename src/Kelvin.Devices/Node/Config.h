@@ -9,6 +9,12 @@
 #define BATTERY_CAPACITY_MAH 1000
 #define BATTERY_CHARGING_CURRENT_MA 500
 
+// Charging only runs while a good external supply is present, and stops at this charge level.
+// It stays off until the supply is reconnected or the charge drops this much below the peak
+// seen while plugged in, which keeps it from cycling around the top of the charge range.
+#define BATTERY_CHARGE_STOP_PERCENT 99
+#define BATTERY_CHARGE_RESUME_DROP_PERCENT 5
+
 // Display Configuration
 #define DISPLAY_SCLK_PIN 16
 #define DISPLAY_MOSI_PIN 6
@@ -22,7 +28,7 @@
 
 // Wake cadence for the periodic sensor read. Longer intervals cut the fixed per-wake
 // boot/radio overhead proportionally, which dominates this device's battery budget.
-#define TIMER_WAKE_INTERVAL_S 60ULL
+#define TIMER_WAKE_INTERVAL_S 30ULL
 
 // How often a reading is sent even when nothing changed enough to trigger an update.
 // Must stay a whole multiple of the wake interval; the server and gateway assume 5 minutes.

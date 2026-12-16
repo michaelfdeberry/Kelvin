@@ -1,33 +1,35 @@
 # Kelvin Humidifier — Wiring Diagram
 
-ESP32 humidifier controller, powered over USB power supply. Part of the [Kelvin Project Wiring Diagram.md](Kelvin%20Project%20Wiring%20Diagram.md) set. Firmware and protocol details are in the [Humidifier README](../src/Kelvin.Devices/Humidifier/README.md).
+ESP32 humidifier controller, powered from the humidifier's heat-switched transformer. Part of the [Kelvin Project Wiring Diagram](Kelvin%20Project%20Diagram.md) set. Firmware and protocol details are in the [Humidifier README](../src/Kelvin.Devices/Humidifier/README.md).
 
 ---
 
 ## How it works
 
-The ESP32 is always powered. It checks in with the Gateway at boot and every 5 minutes over ESP-NOW (`KHUM` frames), and the server pushes whether the humidifier should run, resending every 30 seconds while it should. The ESP32 acknowledges each push and drives a relay that switches the humidifier transformer's 24V AC to the solenoid valve.
+The humidifier transformer is energized during an actual heating cycle, not merely when the thermostat is set to heat. It powers the ESP32 and relay module through AC-to-DC conversion. The ESP32 checks in with the Gateway at each boot and every 5 minutes over ESP-NOW (`KHUM` frames), and the server pushes whether the humidifier should run, resending every 30 seconds while it should. The ESP32 acknowledges each push and drives a relay that switches the transformer's 24V AC to the solenoid valve.
 
 The relay is released when:
 
 - the server says the humidifier should be off, or
-- no state has arrived from the server for 2 minutes (firmware fail-safe).
+- no state has arrived from the server for 2 minutes (firmware fail-safe), or
+- heating stops and the transformer and controller lose power.
 
-The humidifier transformer is only energized while the furnace is heating, so the solenoid can't open outside a heating cycle even if the relay is still closed.
+While unpowered the controller cannot report or acknowledge messages. The server's existing state expiration handles a missing device after 150 seconds without a report; a new heating cycle boots with the relay off and triggers a new check-in. A legacy thermostat's heat call can also power the controller, but the server will not enable the relay unless Kelvin is in control and calling for heat.
 
 ## Wiring
 
 ```mermaid
 flowchart LR
-    USB["Power Supply<br/>5V 1A USB"]
+    PSU["24V AC -> 5V DC<br/>converter"]
     MCU["ESP32"]
     RELAY["Relay module<br/>3.3V logic input"]
     XFMR["Humidifier transformer<br/>24V AC"]
     SOL["Humidifier solenoid valve<br/>24V AC"]
     SNUB["RC snubber<br/>(in parallel with solenoid)"]
 
-    USB -- "5V via USB" --> MCU
-    MCU -- "5V (VIN) / GND" --> RELAY
+    XFMR -- "24V AC" --> PSU
+    PSU -- "5V via USB" --> MCU
+    PSU -- "5V / GND" --> RELAY
     MCU -- "GPIO 26 -> IN" --> RELAY
     XFMR -- "24V AC hot -> COM" --> RELAY
     RELAY -- "NO -> solenoid" --> SOL
@@ -41,17 +43,17 @@ flowchart LR
 | Signal      | Pin                                  |
 | :---------- | :----------------------------------- |
 | Relay IN    | GPIO 26 (`RELAY_PIN` in `Config.h`)  |
-| Relay VCC   | 5V from the ESP32's VIN/5V pin (USB) |
+| Relay VCC   | 5V from the 24V AC to 5V DC supply   |
 | Relay GND   | Common ground with the ESP32         |
-| ESP32 power | USB, 5V phone charger                |
+| ESP32 power | USB, 5V from the 24V AC to 5V supply |
 
 `RELAY_ACTIVE_HIGH` in `Config.h` must match the relay module. The firmware writes the off level before enabling the pin so the solenoid isn't pulsed at boot.
 
 ## Power
 
-A USB power supply powers the ESP32, and the relay module's 5V comes from the board's VIN/5V pin. Use a charger rated for at least 1A: WiFi transmit peaks plus the relay coil switching on one weak supply can brown out the ESP32, which releases the relay until the next state push.
+Use a single 24V AC-input to 5V DC converter for the ESP32 USB input and relay module. Size it for ESP32 Wi-Fi transmit peaks and the relay coil, and verify that the transformer has enough VA capacity for these loads and the solenoid. Never connect 24V AC directly to the ESP32 or relay logic supply.
 
-The humidifier transformer only feeds the solenoid through the relay contacts. Its no-load voltage can read well above its 24V AC label (about 30V AC is typical, roughly 42V peak), so rate the relay contacts and the snubber for that.
+The transformer's no-load voltage can read well above its 24V AC label (about 30V AC is typical, roughly 42V peak). Select an AC-input converter rated for the actual voltage range, and rate the relay contacts and snubber accordingly. Verify that the transformer is switched by the furnace's heating output; have a qualified HVAC/electrical technician confirm the wiring and ratings.
 
 ## Solenoid switching
 

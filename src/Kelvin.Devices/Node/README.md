@@ -42,6 +42,15 @@ Replace `COMX` with the board's actual serial port.
 
 When the Node is charging the screen will remain enabled. The battery will also warm while charging. This may cause the internal temperature of the enclosure to increase and result in invalid readings.
 
+Charging is only enabled while the charger reports a good external supply, and it stops at `BATTERY_CHARGE_STOP_PERCENT` (`99%`) to avoid holding the pack at the top of its range. It then stays off until either:
+
+- the supply is unplugged and plugged back in, or
+- the charge falls by `BATTERY_CHARGE_RESUME_DROP_PERCENT` (`5%`) below the highest level seen while plugged in.
+
+That stop state is held in RTC memory, so periodic wake cycles from deep sleep do not re-enable charging on a pack that is already at the limit.
+
+The charge level comes from the fuel gauge, which `BatteryMonitor::begin()` enables at startup. If the gauge cannot be read, the level is unknown and charging stays on for as long as the supply is good.
+
 ## Pin Map
 
 ### PowerFeather board
@@ -89,6 +98,7 @@ The main hardware and application settings are in `Config.h`:
 
 - Battery capacity: `1000 mAh`
 - Maximum charging current: `500 mA`
+- Charge stop level: `99%`, resumed after a `5%` drop while plugged in
 - Onboard shutdown hold duration: `3000 ms`
 - Gateway MAC address: configured by `GATEWAY_MAC_ADDRESS_BYTES`
 - Debug serial logging: enabled by `DEBUG`

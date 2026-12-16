@@ -86,62 +86,8 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
   var context = scope.ServiceProvider.GetRequiredService<KelvinContext>();
-  BaselineExistingDatabase(context);
-  context.Database.Migrate();
-}
-
-static void BaselineExistingDatabase(KelvinContext context)
-{
-  var connection = context.Database.GetDbConnection();
-  if (connection.State != System.Data.ConnectionState.Open)
-  {
-    connection.Open();
-  }
-
-  using var command = connection.CreateCommand();
-  command.CommandText = """
-    SELECT COUNT(1)
-    FROM sqlite_master
-    WHERE type = 'table'
-      AND name NOT LIKE 'sqlite_%'
-      AND name <> '__EFMigrationsHistory';
-    """;
-  var userTableCount = Convert.ToInt32(command.ExecuteScalar() ?? 0);
-
-  command.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '__EFMigrationsHistory' LIMIT 1;";
-  var hasMigrationHistoryTable = command.ExecuteScalar() is not null;
-
-  var appliedMigrationCount = 0;
-  if (hasMigrationHistoryTable)
-  {
-    command.CommandText = "SELECT COUNT(1) FROM \"__EFMigrationsHistory\";";
-    appliedMigrationCount = Convert.ToInt32(command.ExecuteScalar() ?? 0);
-  }
-
-  if (userTableCount == 0 || appliedMigrationCount > 0)
-  {
-    return;
-  }
-
-  var latestMigration = context.Database.GetMigrations().LastOrDefault();
-  if (string.IsNullOrWhiteSpace(latestMigration))
-  {
-    return;
-  }
-
-  var productVersion = typeof(DbContext).Assembly.GetName().Version?.ToString() ?? "10.0.10";
-  context.Database.ExecuteSqlRaw(
-    """
-    CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" (
-      "MigrationId" TEXT NOT NULL CONSTRAINT "PK___EFMigrationsHistory" PRIMARY KEY,
-      "ProductVersion" TEXT NOT NULL
-    );
-    """
-  );
-
-  context.Database.ExecuteSqlInterpolated(
-    $"INSERT INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ({latestMigration}, {productVersion});"
-  );
+  await KelvinContext.BaselineExistingDatabaseAsync(context);
+  await context.Database.MigrateAsync();
 }
 
 // Configure the HTTP request pipeline.

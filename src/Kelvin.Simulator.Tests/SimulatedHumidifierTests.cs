@@ -7,13 +7,16 @@ namespace Kelvin.Simulator.Tests;
 public class SimulatedHumidifierTests
 {
     private static readonly DateTimeOffset Now = DateTimeOffset.UnixEpoch;
+    private static readonly ControlStateSnapshot Heating = new("Enable", "Heating", false, null);
 
     [Fact]
     public void ChecksInImmediatelyAndEveryFiveMinutes()
     {
         var humidifier = new SimulatedHumidifier();
+        humidifier.UpdatePower(Heating);
 
         AssertRelayState(humidifier.Tick(Now), HumidifierMessageType.CheckIn, false);
+        humidifier.UpdatePower(Heating);
         humidifier.Tick(Now.AddMinutes(4.9)).ShouldBeNull();
         AssertRelayState(humidifier.Tick(Now.AddMinutes(5)), HumidifierMessageType.CheckIn, false);
     }
@@ -24,6 +27,7 @@ public class SimulatedHumidifierTests
     public void State_IsAppliedAndAcknowledged(bool enabled)
     {
         var humidifier = new SimulatedHumidifier();
+        humidifier.UpdatePower(Heating);
 
         var ack = humidifier.ReceiveState(State(enabled), Now);
 
@@ -35,8 +39,10 @@ public class SimulatedHumidifierTests
     public void StatesStop_ReleasesRelayAfterTwoMinutes()
     {
         var humidifier = new SimulatedHumidifier();
+        humidifier.UpdatePower(Heating);
         humidifier.Tick(Now);
         humidifier.ReceiveState(State(true), Now);
+        humidifier.UpdatePower(Heating);
 
         humidifier.Tick(Now.AddSeconds(119));
         humidifier.RelayOn.ShouldBeTrue();
@@ -54,9 +60,46 @@ public class SimulatedHumidifierTests
     public void MalformedStates_AreIgnored(string hex)
     {
         var humidifier = new SimulatedHumidifier();
+        humidifier.UpdatePower(Heating);
 
         humidifier.ReceiveState(Convert.FromHexString(hex), Now).ShouldBeNull();
         humidifier.RelayOn.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void PowerCycle_ReleasesRelayIgnoresStatesAndChecksInOnNextBoot()
+    {
+        var humidifier = new SimulatedHumidifier();
+
+        humidifier.Tick(Now).ShouldBeNull();
+        humidifier.ReceiveState(State(true), Now).ShouldBeNull();
+        humidifier.UpdatePower(Heating);
+        AssertRelayState(humidifier.Tick(Now), HumidifierMessageType.CheckIn, false);
+        humidifier.ReceiveState(State(true), Now);
+        humidifier.RelayOn.ShouldBeTrue();
+
+        humidifier.UpdatePower(new ControlStateSnapshot("Enable", "Dwell", false, null));
+        humidifier.RelayOn.ShouldBeFalse();
+        humidifier.Tick(Now.AddSeconds(1)).ShouldBeNull();
+        humidifier.ReceiveState(State(true), Now.AddSeconds(1)).ShouldBeNull();
+
+        humidifier.UpdatePower(Heating);
+        AssertRelayState(humidifier.Tick(Now.AddSeconds(2)), HumidifierMessageType.CheckIn, false);
+        humidifier.RelayOn.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("Enable", "Heating", true)]
+    [InlineData("Enable", "Dwell", false)]
+    [InlineData("Enable", "Cooling", false)]
+    [InlineData("Disable", "Heating", false)]
+    public void PowerFollowsAppliedHeatingCall(string control, string call, bool expected)
+    {
+        var humidifier = new SimulatedHumidifier();
+        humidifier.UpdatePower(new ControlStateSnapshot(control, call, false, null));
+        humidifier.Powered.ShouldBe(expected);
+        humidifier.UpdatePower(null);
+        humidifier.Powered.ShouldBeFalse();
     }
 
     [Theory]

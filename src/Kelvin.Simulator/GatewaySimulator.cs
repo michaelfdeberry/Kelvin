@@ -294,6 +294,7 @@ internal sealed class GatewaySimulator(
 
     private void TickHumidifier(GatewayConnection connection)
     {
+        humidifier?.UpdatePower(gatewayStatus.Control);
         var payload = humidifier?.Tick(DateTimeOffset.UtcNow);
         if (payload is null)
             return;
@@ -345,7 +346,9 @@ internal sealed class GatewaySimulator(
         Console.WriteLine($"Sensors: {sensors.Count}");
         Console.WriteLine($"HMIs: {hmis.Count}");
         Console.WriteLine(
-            humidifier is null ? "Humidifier: absent" : $"Humidifier: relayOn={humidifier.RelayOn}"
+            humidifier is null
+                ? "Humidifier: absent"
+                : $"Humidifier: powered={humidifier.Powered}, relayOn={humidifier.RelayOn}"
         );
         Console.WriteLine($"Ambient trend: {ambient.LastDirective.Trend}");
         Console.WriteLine(
