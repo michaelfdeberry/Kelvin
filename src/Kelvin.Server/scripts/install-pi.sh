@@ -19,7 +19,7 @@ NGINX_SOURCE="${PROJECT_DIR}/nginx/kelvin-server.conf"
 NGINX_TARGET="/etc/nginx/sites-available/kelvin-server.conf"
 NGINX_ENABLED_TARGET="/etc/nginx/sites-enabled/kelvin-server.conf"
 NODE_MAJOR=22
-PNPM_VERSION="11.17.0"
+PNPM_VERSION="12.29.0"
 
 require_command() {
   if ! command -v "$1" >/dev/null 2>&1; then
