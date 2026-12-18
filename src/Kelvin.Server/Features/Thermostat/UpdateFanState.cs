@@ -3,6 +3,7 @@ using Kelvin.Server.Channels;
 using Kelvin.Server.Data;
 using Kelvin.Server.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Kelvin.Server.Features.Thermostat;
 
@@ -13,7 +14,7 @@ public static class UpdateFanStateErrors
   public static readonly Error DefaultError = new("UpdateFanState.Failed", "An error occurred processing the request.");
 }
 
-public class UpdateFanStateHandler(KelvinContext context, IControlChannel controlChannel) : IHandler<UpdateFanStateRequest>
+public class UpdateFanStateHandler(KelvinContext context, IControlChannel controlChannel, IMemoryCache cache) : IHandler<UpdateFanStateRequest>
 {
   public async Task<Result> HandleAsync(UpdateFanStateRequest request, CancellationToken ct = default)
   {
@@ -34,6 +35,8 @@ public class UpdateFanStateHandler(KelvinContext context, IControlChannel contro
 
     thermostat.FanEnabled = request.FanEnabled;
     await context.SaveChangesAsync(ct);
+
+    cache.Remove(ThermostatCache.Key);
 
     var controlContext = new ControlMessage(
       State: thermostat.FanEnabled ? ControlState.FanOn : ControlState.FanOff,
