@@ -47,16 +47,17 @@
 #define IO_EXPANDER_SCL_PIN 9
 #define IO_EXPANDER_I2C_ADDRESS 0x24
 
-// The LC709203F's automatic performance adjustment register. It is a one-byte scaling code, not a
-// capacity in mAh: the datasheet's table stops at 3000mAh (0x36) and `setBattProfile` only selects one
-// of two discharge curves, so there is nothing to raise for a bigger pack. 0x36 is therefore the maximum
-// value the chip accepts, and on a 10000mAh pack the gauge reports percentage against a 3000mAh model -
-// roughly three times pessimistic, so it reaches "empty" long before the pack does. Treat the reported
-// percentage as a shape, not a charge: trust the voltage-derived trend and the charging indicator, and
-// expect the pack to still have most of its capacity when the gauge reads low. Raising this value is not
-// an available fix.
+// LC709203F APA (register 0x0B): the gauge's adjustment for the impedance around the battery. 0x36 is the
+// largest typical value in the datasheet's table, which ends at 3000mAh per cell. It is not a capacity in
+// mAh and cannot be set to 10000. The gauge has no current sense, so its percentage is a model output
+// rather than a charge measurement - see the README's "Fuel gauge accuracy" section before changing this.
 #define BATTERY_PACK_APA 0x36
 #define BATTERY_TEMPERATURE_C 25.0f
+
+// LC709203F battery profile register (0x12): 0x0000 = 3.8V nominal/4.35V charge, 0x0001 = 3.7V
+// nominal/4.2V charge. 0x0001 matches this 3.7V LiPo pack and Adafruit's library default. Writing this
+// register re-initializes the gauge, so BatteryMonitor only writes it after a gauge power loss.
+#define BATTERY_PROFILE 0x0001
 
 // The gauge has no current sense, so charging is inferred from the percentage it reports. A single
 // reading can move a few tenths just from display load sagging the cell, so the charging indicator

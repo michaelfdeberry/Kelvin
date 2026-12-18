@@ -90,9 +90,9 @@ helper ADC. Firmware reports unknown (`-1`) on failed/invalid reads and omits th
 uplink, so the server keeps "no reading" rather than an empty battery. Once the gauge has produced one
 valid read, a later failed read only re-checks that the chip is still on the bus; a gauge that never
 answered gets its full configuration rewritten. `BATTERY_PACK_APA` in `Config.h` is `0x36`, the largest
-value the chip accepts (its APA table ends at 3000mAh), so the gauge reports against a 3000mAh model and
-reads roughly three times pessimistic on the 10000mAh pack. It is not a capacity-in-mAh field and cannot
-be raised. `BATTERY_TEMPERATURE_C` defaults to an assumed 25 C because THERM is unused.
+typical value in the gauge's APA table, which ends at 3000 mAh per cell. APA adjusts the impedance around
+the battery and is not a capacity-in-mAh field. The gauge has no current sense, so its percentage is a
+model output; see the HMI README's "Fuel gauge accuracy" section. `BATTERY_TEMPERATURE_C` defaults to an assumed 25 C because THERM is unused.
 This is not temperature-based battery safety protection.
 
 There is no charger-status connection in this wiring, and the bq25185 has no I2C or firmware-visible

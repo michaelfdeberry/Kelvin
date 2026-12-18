@@ -144,13 +144,8 @@ while the ESP32 sleeps.
 
 Configuration in `Config.h`:
 
-- `BATTERY_PACK_APA` is `0x36`, which is the **largest value the LC709203F accepts**, not a placeholder
-  waiting to be calibrated. APA is a one-byte scaling code whose datasheet table ends at 3000mAh, and
-  `setBattProfile` only picks between two discharge curves, so there is no way to tell the chip about a
-  bigger pack. Do not enter `10000` into this one-byte register or scale the percentage by pack capacity.
-  The practical consequence: on the 10000mAh pack the gauge reports against a 3000mAh model, so it reads
-  roughly three times pessimistic and shows "empty" while most of the pack is still there. Read the
-  percentage as a trend, not a charge level.
+- `BATTERY_PACK_APA` is `0x36`, the largest typical value in the gauge's APA table. It adjusts the
+  impedance around the battery and is not a capacity in mAh. See "Fuel gauge accuracy" below.
 - `BATTERY_TEMPERATURE_C` defaults to 25 C. With no battery thermistor attached, firmware uses I2C
   temperature mode and supplies this fixed assumed pack temperature. Adjust it for the installation;
   this is not a battery-temperature measurement or charging-safety control.
@@ -169,6 +164,63 @@ baseline starts over on each wake and the bolt needs one more accepted move befo
 charge or discharge, so the bolt lags a real plug change by that much - raise the threshold for a steadier
 indicator, lower it for a faster one. This is still not a charger-status signal: the boosted USB supply is
 present on both battery and charger power, and the gauge itself cannot distinguish them.
+
+## Fuel gauge accuracy
+
+The LC709203F has no current sense. Its HG-CVR algorithm estimates current by separating the measured
+cell voltage into an open-circuit voltage and a load-dependent drop, and dividing that drop by an internal
+impedance taken from lookup tables in the chip (datasheet sections "HG-CVR" and "Adjustment Pack
+Application"). The percentage it reports is the output of that model.
+
+APA (register `0x0B`, `BATTERY_PACK_APA`) is the one parameter the datasheet expects a user to tune. The
+register description is "Sets Parasitic impedance" and the datasheet lists "Adjustment for the Parasitic
+Impedance around the Battery" as a feature: APA compensates for the impedance of the wiring between the
+pack and the gauge, not for the cell's own internal impedance, which comes from the profile lookup tables
+selected by register `0x12`. Table 7 of the onsemi datasheet (document `LC709203F/D`,
+[PDF](https://docs.rs-online.com/bf5f/0900766b815fe371.pdf)) gives typical values by design capacity per
+cell, and the largest listed is 3000 mAh at `0x36`:
+
+| Design capacity | 100 mAh | 200 mAh | 500 mAh | 1000 mAh | 2000 mAh | 3000 mAh |
+| --- | --- | --- | --- | --- | --- | --- |
+| APA | `0x08` | `0x0B` | `0x10` | `0x19` | `0x2D` | `0x36` |
+
+Two consequences for this panel's 10000 mAh pack:
+
+- APA is not a capacity field. Writing `10000` (or `0x37` and up as a capacity substitute) is outside the
+  documented table, and the percentage must not be rescaled by pack capacity afterwards.
+- The datasheet does not characterize what the gauge reports when the pack is larger than its table. The
+  `tools/BatteryCal` rig measures the real relationship by discharging a full pack to a cutoff voltage and
+  comparing elapsed time and cell voltage against the percentage the gauge claimed.
+
+The register itself accepts the full `0x0000`-`0x00FF` range, and the datasheet says "the deeper adjustment
+of APA may improve the accuracy" - values beyond the table are writable, not rejected. What they do is not
+specified, and the datasheet does not state the sign of the effect, so this README makes no claim about
+which direction an out-of-table APA would move the reading. The only observation the table supports is a
+correlation: within the documented range, higher design capacity pairs with a higher APA value.
+
+`BATTERY_TEMPERATURE_C` and the charge-inference threshold are described above. `BATTERY_PROFILE` is the
+profile register (0x12), which selects between two voltage profiles (3.8 V/4.35 V and 3.7 V/4.2 V) and not
+between capacities; `0x0001` matches this 3.7 V pack.
+
+### Gauge initialization and ESP32 restarts
+
+The gauge runs on its own supply and keeps its state-of-charge estimate across an ESP32 restart, a reflash,
+or a deep-sleep wake. Two register writes throw that estimate away:
+
+- Initial RSOC (register `0x07`, `initRSOC()`) re-derives RSOC from the single cell voltage sampled at
+  that instant. The datasheet requires the sample with under 0.025 C of load or charge on the cell -
+  250 mA for a 10000 mAh pack. Boot is the worst moment to take it: the panel's inrush through the boost
+  converter is on the cell, so the sample is a sagged voltage and the estimate starts out low.
+- Change of the Parameter (register `0x12`, `setBattProfile()`) "will execute LSI initialization like
+  battery insertion", which resets all registers and restarts the estimate from scratch.
+
+`Adafruit_LC709203F::begin()` writes register `0x12`, so calling it on every boot discards the estimate
+before firmware has checked whether the gauge needed re-initializing at all. `BatteryMonitor` therefore
+attaches to the bus without `begin()` and reasserts only the writes that are safe to repeat - power mode,
+APA, temperature mode and cell temperature. It probes the voltage and indicator-to-empty registers first,
+and issues the profile write and Initial RSOC only when those readings are implausible, which is the
+substitute for the power-on-reset flag the chip does not expose. A gauge that lost power gets the full
+initialization; one that did not keeps its estimate.
 
 ## Screen timeout
 

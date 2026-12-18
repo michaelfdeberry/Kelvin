@@ -4,13 +4,19 @@
 #include "BatteryMonitor.h"
 
 static_assert(BATTERY_PACK_APA >= 0 && BATTERY_PACK_APA <= 0xFF, "Battery APA must fit in one byte");
+static_assert(BATTERY_PROFILE == 0x0000 || BATTERY_PROFILE == 0x0001, "Battery profile register only accepts 0x0000 or 0x0001");
 static_assert(BATTERY_TEMPERATURE_C >= -20.0f && BATTERY_TEMPERATURE_C <= 60.0f, "Battery temperature must be between -20 and 60 C");
 static_assert(BATTERY_CHARGE_DETECT_TENTHS > 0, "Charging detection needs a positive threshold");
 
 void BatteryMonitor::begin(TwoWire &wire)
 {
   bus = &wire;
-  initialized = gauge.begin(bus) && configureGauge();
+  const bool present = gauge.attach(&wire);
+  // Probe before configuring anything: a gauge that kept power across an ESP32 restart already holds a
+  // better estimate than anything a forced re-initialization could produce.
+  const bool alreadyInitialized = present && gaugeAlreadyInitialized();
+
+  initialized = present && configureGauge(alreadyInitialized);
 
   if (!initialized)
   {
@@ -18,13 +24,45 @@ void BatteryMonitor::begin(TwoWire &wire)
   }
 }
 
-bool BatteryMonitor::configureGauge()
+bool BatteryMonitor::configureGauge(bool alreadyInitialized)
 {
-  // INITRSOC restarts the gauge's RSOC calculation, so it runs last, once everything it reads is set.
-  return gauge.setPackAPA(BATTERY_PACK_APA) &&
-         gauge.setTemperatureMode(LC709203F_TEMPERATURE_I2C) &&
-         gauge.writeWord(LC709203F_CMD_CELLTEMPERATURE, (uint16_t)((BATTERY_TEMPERATURE_C + 273.15f) * 10.0f + 0.5f)) &&
-         gauge.initRSOC();
+  // Plain settings, safe and necessary to reassert on every boot: a gauge that lost power comes back in
+  // sleep mode with a default APA and thermistor temperature mode, and none of these writes disturbs an
+  // in-progress estimate. Order follows the datasheet starting flow: power mode, APA, profile, Initial
+  // RSOC, then the temperature settings.
+  if (!gauge.setPowerMode(LC709203F_POWER_OPERATE) ||
+      !gauge.setPackAPA(BATTERY_PACK_APA))
+  {
+    return false;
+  }
+
+  // Two writes belong only to a gauge that actually lost power. Writing the profile register (0x12)
+  // "will execute LSI initialization like battery insertion", discarding the estimate; Initial RSOC
+  // re-derives RSOC from the single cell voltage sampled at that instant, and the datasheet requires
+  // that sample at under 0.025C load - boot is the worst moment to take it, because the panel's own
+  // inrush is on the cell. A gauge that kept power across the ESP32 restart holds a better estimate
+  // than anything a re-sample could produce, and the datasheet's starting flow marks the command
+  // unnecessary when the gauge already initialized itself at power-on.
+  if (!alreadyInitialized &&
+      (!gauge.setBattProfile(BATTERY_PROFILE) || !gauge.initRSOC()))
+  {
+    return false;
+  }
+
+  return gauge.setTemperatureMode(LC709203F_TEMPERATURE_I2C) &&
+         gauge.writeWord(LC709203F_CMD_CELLTEMPERATURE, (uint16_t)((BATTERY_TEMPERATURE_C + 273.15f) * 10.0f + 0.5f));
+}
+
+// A gauge that answers with a plausible voltage and indicator-to-empty has already been initialized, by
+// its own power-on reset or by an earlier configuration. The LC709203F exposes no initialization or
+// power-on-reset flag, so plausibility of the readings is the available substitute.
+bool BatteryMonitor::gaugeAlreadyInitialized()
+{
+  uint16_t voltageMillivolts = 0;
+  uint16_t percentageTenths = 0;
+  return gauge.readWord(LC709203F_CMD_CELLVOLTAGE, &voltageMillivolts) &&
+         gauge.readWord(LC709203F_CMD_CELLITE, &percentageTenths) &&
+         voltageMillivolts >= 2500 && voltageMillivolts <= 4500 && percentageTenths <= 1000;
 }
 
 battery_status BatteryMonitor::getStatus()
