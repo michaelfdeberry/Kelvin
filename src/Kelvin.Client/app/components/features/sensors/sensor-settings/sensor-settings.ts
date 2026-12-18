@@ -13,7 +13,7 @@ import { events } from '../../../../events.js';
 import { Sensor } from '../../../../models/sensors.js';
 import resources from '../../../../services/api-resources.js';
 import { apiPut } from '../../../../services/api.js';
-import { convertDeltaToPreferredUnit, dispatchCustomEvent, dispatchToast } from '../../../../services/utilities.js';
+import { convertDeltaToPreferredUnit, deltaFromPreferredUnit, dispatchCustomEvent, dispatchToast } from '../../../../services/utilities.js';
 import sharedStyles from '../../../../shared.styles.js';
 import { Modal } from '../../../shared/modal/modal.js';
 import { preferencesContext } from '../../../../contexts/preferences-context.js';
@@ -89,7 +89,7 @@ export class SensorSettings extends LitElement {
       hasHumiditySensor,
       hasCO2Sensor,
       hasBattery,
-      temperatureCOffset: convertDeltaToPreferredUnit(this.preferences.temperatureUnit, temperatureOffset),
+      temperatureCOffset: deltaFromPreferredUnit(this.preferences.temperatureUnit, temperatureOffset),
       cO2LevelPpmOffset: co2Offset,
       humidityPercentageOffset: humidityOffset,
     };
@@ -217,7 +217,7 @@ export class SensorSettings extends LitElement {
                         id="temperature-offset"
                         name="temperature-offset"
                         step="0.1"
-                        .value=${this.sensor?.temperatureCOffset ?? 0}
+                        .value=${convertDeltaToPreferredUnit(this.preferences.temperatureUnit, this.sensor?.temperatureCOffset ?? 0)}
                       ></app-number-input>
                     </label>
                   </div>
