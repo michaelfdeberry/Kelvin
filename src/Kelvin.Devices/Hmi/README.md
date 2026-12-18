@@ -222,6 +222,43 @@ and issues the profile write and Initial RSOC only when those readings are impla
 substitute for the power-on-reset flag the chip does not expose. A gauge that lost power gets the full
 initialization; one that did not keeps its estimate.
 
+The probe also reads register `0x12` back and compares it with `BATTERY_PROFILE`. Plausible readings say the
+gauge was initialized, not that it was initialized the way the current firmware would choose, so without the
+comparison, changing `BATTERY_PROFILE` and reflashing while the gauge kept power would leave the new value
+never written. The library's `getBattProfile()` is not used for this because a failed read returns `0`, which
+is also a valid profile value.
+
+### Touch wake via GT911 gesture mode
+
+The touch controller stays powered while the ESP32 sleeps, so it has to be put into a low-power mode itself or
+its running current dominates the idle budget. Its plain Sleep mode cannot be used here: the GT911 programming
+guide states that in Sleep mode the host "can be awakened only by pressing Power key (or Home key)", and this
+board has neither, so a finger would produce no wake.
+
+Gesture mode (command `8` to `0x8046`, then to `0x8040`) is the mode that supports wake-without-keys. Per the
+guide, a swipe, double-tap, or written letter then drives INT high or produces a pulse longer than 250us,
+which is the level change the ESP32's EXT0 wake source watches for. The host then reads the gesture register
+`0x814B`; if it records a gesture the host wakes and resets the controller, otherwise it clears the register
+and keeps waiting. `Gt911Touch` implements that: `configureGesture()` enables the four swipes and double-tap
+and sets the minimum swipe distance to four sixteenths of the panel, `enterGestureMode()` sends the two
+command writes, and `readGesture()` reads and clears `0x814B`. A wake with nothing in `0x814B` is treated as
+a timer wake, so a spurious INT edge does not relight the screen.
+
+Three details come from the guide rather than from this board:
+
+- Mode changes require a hardware reset first ("reset is required before sending command"), and the reset is
+  also the only way back out of Gesture mode, so `Ui` pulses the reset line through the IO helper on both
+  entry and exit.
+- Gesture settings live in the configuration area (`0x8047`-`0x80FE`), where section 4.4 requires updating
+  `Config_Chksum` (`0x80FF`) and setting `Config_Fresh` (`0x8100`) or the writes are ignored. The area is
+  read whole, patched and written back in 64-byte chunks, because Wire's buffers are 128 bytes by default.
+- The guide's Green (low power) mode is automatic and needs no command: after a configurable idle period the
+  controller slows its own scan rate and returns to normal scanning on touch.
+
+None of this has been confirmed on hardware. If this board's controller rejects the configuration writes,
+`configureGesture()` reports failure, the panel stays in Normal mode for the sleep window and logs it, and
+`HMI_TOUCH_SLEEP_WHILE_IDLE 0` is the explicit way to stop attempting it.
+
 ## Screen timeout
 
 The backlight turns off after 60 seconds without a touch, configured by `DISPLAY_IDLE_TIMEOUT_MS` in
@@ -244,9 +281,8 @@ released. Which sleep it uses is `HMI_SLEEP_MODE` in `Config.h`:
 While asleep, the CPU is also left at `CPU_FREQUENCY_MHZ_IDLE` (80) instead of
 `CPU_FREQUENCY_MHZ_ACTIVE` (240); the frequency is raised again on wake. The workload with the screen off
 is I2C and radio waits rather than LVGL rendering, and Node makes the same cut. `HMI_TOUCH_SLEEP_WHILE_IDLE`
-puts the GT911 into its own low-power mode for the whole sleep window instead of leaving it running; it
-still produces the wake interrupt from there, but if a board revision turns out not to support that, this
-is the single knob to turn off.
+puts the GT911 into Gesture mode for the whole sleep window instead of leaving it running; see "Touch wake via
+GT911 gesture mode" above for what that involves and what is still unverified.
 
 The GT911 interrupt on GPIO4 is what wakes the ESP32, and the interrupt polarity is read from the
 controller's configuration rather than assumed. In light sleep, RAM and the current UI page are retained.
@@ -263,7 +299,9 @@ control state and preferences. Requests repeat every five seconds until all thre
 successfully. Radio pushes sent while asleep are missed, so the wake snapshot restores changes made
 while the panel was asleep. The server must be updated and restarted along with the firmware.
 
-If sleep setup fails, the screen is restored and the error is logged; another idle timeout retries sleep.
+If sleep setup fails, the panel is restored to its normal on state and the error is logged; another idle
+timeout retries sleep. Every failure path undoes the partial teardown first, because nothing polls touch while
+the screen is dark - a panel left dark by a half-finished sleep attempt would never recover.
 
 To check on hardware, leave the panel untouched for a minute, then touch a control while the screen is
 dark: the screen should wake without changing the setting. Release and touch again to use the control.

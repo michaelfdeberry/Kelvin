@@ -29,9 +29,15 @@
 #define HMI_SLEEP_MODE_DEEP 1
 #define HMI_SLEEP_MODE HMI_SLEEP_MODE_LIGHT
 
-// Puts the GT911 into its low-power mode for the whole sleep window instead of leaving it running. It
-// still produces the wake interrupt from that mode, but if a board revision turns out not to, this is
-// the single knob to turn off - touch wake would otherwise silently stop working.
+// Puts the GT911 into Gesture mode (0x8040 = 0x08) for the whole sleep window instead of leaving it
+// running. Gesture mode is what makes touch wake work at all: the programming guide's plain Sleep mode
+// (0x05) says the host "can be awakened only by pressing Power key (or Home key)", and this board has
+// neither. In Gesture mode a swipe or double-tap drives INT high for at least 250us, which is the level
+// change the ESP32's EXT0 wake source watches for.
+//
+// Turning this off leaves the controller in Normal mode for the whole window, which costs several mA -
+// several times the rest of the idle budget - but is the fallback if a board revision refuses the gesture
+// configuration. See the README's "Touch wake via GT911 gesture mode".
 #define HMI_TOUCH_SLEEP_WHILE_IDLE 1
 
 // This board (ESP32-S3-Touch-LCD-7B) uses an "IO EXTENSION" helper chip for backlight,

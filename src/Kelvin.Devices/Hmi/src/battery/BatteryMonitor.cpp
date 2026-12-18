@@ -55,14 +55,21 @@ bool BatteryMonitor::configureGauge(bool alreadyInitialized)
 
 // A gauge that answers with a plausible voltage and indicator-to-empty has already been initialized, by
 // its own power-on reset or by an earlier configuration. The LC709203F exposes no initialization or
-// power-on-reset flag, so plausibility of the readings is the available substitute.
+// power-on-reset flag, so plausibility of the readings is the available substitute - but plausibility says
+// nothing about which profile the gauge is using, so the profile register is read back and compared too.
+// Without that, changing BATTERY_PROFILE and reflashing while the gauge kept power would leave the new
+// value silently ignored forever. The library's getBattProfile() is not used because a failed read returns
+// 0, which is indistinguishable from the valid 0x0000 profile.
 bool BatteryMonitor::gaugeAlreadyInitialized()
 {
   uint16_t voltageMillivolts = 0;
   uint16_t percentageTenths = 0;
+  uint16_t profile = 0xFFFF;
   return gauge.readWord(LC709203F_CMD_CELLVOLTAGE, &voltageMillivolts) &&
          gauge.readWord(LC709203F_CMD_CELLITE, &percentageTenths) &&
-         voltageMillivolts >= 2500 && voltageMillivolts <= 4500 && percentageTenths <= 1000;
+         gauge.readWord(LC709203F_CMD_BATTPROF, &profile) &&
+         voltageMillivolts >= 2500 && voltageMillivolts <= 4500 && percentageTenths <= 1000 &&
+         profile == BATTERY_PROFILE;
 }
 
 battery_status BatteryMonitor::getStatus()

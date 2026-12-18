@@ -58,6 +58,9 @@ bool deepSleepFor(uint64_t microseconds)
 
   if (microseconds > 0 && esp_sleep_enable_timer_wakeup(microseconds) != ESP_OK)
   {
+    // prepareForDeepSleep already tore the panel down, so it has to be put back or the device is left dark
+    // with no way to recover.
+    ui.restoreAfterSleepPrep();
     return false;
   }
 
@@ -238,7 +241,7 @@ void setup()
     lastReadTime = millis();
     sendReadingIfNeeded();
     communicator.end();
-    if (deepSleepFor((uint64_t)(TIMER_WAKE_INTERVAL_S * 1000ULL)))
+    if (deepSleepFor(TIMER_WAKE_INTERVAL_S * 1000000ULL))
     {
       return;
     }
@@ -285,8 +288,8 @@ void loop()
     {
       communicator.end();
 #if HMI_SLEEP_MODE == HMI_SLEEP_MODE_DEEP
-      // Deep sleep reboots and never returns; getting a false back means arming failed, so put the radio
-      // back and keep polling normally instead of spinning here.
+      // Deep sleep reboots and never returns; getting a false back means arming failed and the panel was
+      // already restored, so put the radio back and keep polling normally instead of spinning here.
       if (!deepSleepFor((uint64_t)(interval - elapsed) * 1000ULL))
       {
         static const uint8_t gatewayMacDeep[] = GATEWAY_MAC_ADDRESS_BYTES;

@@ -133,14 +133,11 @@ void Ui::touchReadCallback(lv_indev_t *indev, lv_indev_data_t *data)
   }
 }
 
-void Ui::beginTouchOnly()
+void Ui::resetTouch()
 {
-  uiInstance = this;
-
-  // Same reset dance as begin(), but with the backlight pin held low the whole time so a timer wake
-  // never flashes the panel.
-  ioExtension.begin(Wire);
-  ioExtension.initialize((uint8_t)~(1u << IoExtensionPin::BACKLIGHT));
+  // Matches the official 7B demo's gt911.cpp init dance (IO_EXTENSION_IO_1 low -> INT pin low -> IO_1
+  // high). The INT line is driven low only during the first half of the reset pulse, which is when the
+  // controller samples it for its I2C address and mode latch.
   ioExtension.setOutput(IoExtensionPin::TOUCH_RESET, false);
   pinMode(TOUCH_INT_PIN, OUTPUT);
   delay(100);
@@ -150,15 +147,23 @@ void Ui::beginTouchOnly()
   delay(50);
   pinMode(TOUCH_INT_PIN, INPUT);
   delay(150);
+}
+
+void Ui::beginTouchOnly()
+{
+  uiInstance = this;
+
+  // Same reset dance as begin(), but with the backlight pin held low the whole time so a timer wake
+  // never flashes the panel.
+  ioExtension.begin(Wire);
+  ioExtension.initialize((uint8_t)~(1u << IoExtensionPin::BACKLIGHT));
+  resetTouch();
 
   if (!touch.begin(Wire, 0x5D, TOUCH_INT_PIN))
   {
     LOG_PRINTLN("GT911 touch controller did not respond at 0x5D.");
   }
 
-  // The controller is still in its low-power mode from the sleep we just woke from, and its wake polarity
-  // can only be read once it's awake again.
-  touch.exitSleep();
   backlightOn = false;
   panelStopped = true;
 }
@@ -169,28 +174,15 @@ void Ui::begin(Communicator &communicatorRef)
   uiInstance = this;
 
   // Wire.begin() has already run in Hmi.ino's setup() by this point - safe to talk to the IO extension
-  // chip now. Reset GT911 touch via the IO extension's TOUCH_RESET pin before bringing up the panel,
-  // matching the official 7B demo's gt911.cpp init dance (IO_EXTENSION_IO_1 low -> INT pin low -> IO_1
-  // high).
+  // chip now. Reset GT911 touch via the IO extension's TOUCH_RESET pin before bringing up the panel; the
+  // reset also leaves the controller in Normal mode, which is where gesture configuration is accepted.
   ioExtension.begin(Wire);
   ioExtension.initialize();
   LOG_PRINTLN("IO extension initialized.");
-  ioExtension.setOutput(IoExtensionPin::TOUCH_RESET, false);
-  pinMode(TOUCH_INT_PIN, OUTPUT);
-  delay(100);
-  digitalWrite(TOUCH_INT_PIN, LOW);
-  delay(100);
-  ioExtension.setOutput(IoExtensionPin::TOUCH_RESET, true);
-  delay(50);
-  pinMode(TOUCH_INT_PIN, INPUT);
-  delay(150);
+  resetTouch();
 
   if (!touch.begin(Wire, 0x5D, TOUCH_INT_PIN))
     LOG_PRINTLN("GT911 touch controller did not respond at 0x5D.");
-
-  // A deep-sleep boot leaves the controller in its low-power mode from the previous sleep, and it won't
-  // report touches until it's woken. Harmless if it was already awake.
-  touch.exitSleep();
 
   LOG_PRINTLN("Starting RGB panel...");
   if (!panel.begin())
@@ -198,9 +190,11 @@ void Ui::begin(Communicator &communicatorRef)
     LOG_PRINTLN("Failed to initialize the RGB display panel.");
   }
   LOG_PRINTLN("RGB panel started, enabling backlight.");
+  panelStopped = false;
 
   // Backlight is switched on only after the panel is up, to avoid a brief flash of garbage pixels.
   ioExtension.setOutput(IoExtensionPin::BACKLIGHT, true);
+  backlightOn = true;
 
   lv_init();
   lv_tick_set_cb([]() -> uint32_t
@@ -285,27 +279,34 @@ bool Ui::prepareForDeepSleep()
   if (!touch.readInterruptLevel(activeHigh))
   {
     LOG_PRINTLN("Cannot read touch wake polarity; not entering deep sleep.");
+    restoreAfterSleepPrep();
     return false;
   }
 
   if (!panel.end())
   {
+    restoreAfterSleepPrep();
     return false;
   }
   panelStopped = true;
 
 #if HMI_TOUCH_SLEEP_WHILE_IDLE
-  // Deep sleep reboots the ESP32 but leaves the touch controller powered, so it has to be put to sleep
-  // explicitly or its running current is paid for the entire sleep window.
-  if (!touch.enterSleep())
+  // Deep sleep reboots the ESP32 but leaves the touch controller powered, so it has to be put into its
+  // low-power mode explicitly or its running current is paid for the entire sleep window. The guide
+  // requires a reset before switching modes, and the reset is also what reloads the config area that the
+  // gesture setup is written into.
+  resetTouch();
+  if (!touch.configureGesture() || !touch.enterGestureMode())
   {
-    LOG_PRINTLN("GT911 would not enter low-power mode; not entering deep sleep.");
+    LOG_PRINTLN("GT911 would not enter gesture mode; staying awake instead of burning its idle current.");
+    restoreAfterSleepPrep();
     return false;
   }
 #endif
 
   if (esp_sleep_enable_ext0_wakeup(GPIO_NUM_4, activeHigh ? 1 : 0) != ESP_OK)
   {
+    restoreAfterSleepPrep();
     return false;
   }
 
@@ -323,6 +324,25 @@ bool Ui::prepareForDeepSleep()
   return true;
 }
 
+void Ui::restoreAfterSleepPrep()
+{
+  // Hand the wake pad back to the touch controller before anything tries to use the INT line again.
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_EXT0);
+  rtc_gpio_deinit(GPIO_NUM_4);
+  pinMode(TOUCH_INT_PIN, INPUT);
+
+  // Gesture mode can only be left by resetting the chip, and the reset is what restores the config area
+  // the gesture setup was written into.
+  resetTouch();
+
+  // The panel restart inside wakeScreen() only makes sense once there is a frame buffer to restart with;
+  // with LVGL absent the fallback is to leave the display dark and let the caller bring the whole UI up.
+  if (lvglReady)
+  {
+    wakeScreen();
+  }
+}
+
 void Ui::wakeScreen()
 {
   setCpuFrequencyMhz(CPU_FREQUENCY_MHZ_ACTIVE);
@@ -335,8 +355,11 @@ void Ui::wakeScreen()
       return;
     }
     panelStopped = false;
-    lv_obj_invalidate(lv_screen_active());
-    lv_refr_now(nullptr);
+    if (lvglReady)
+    {
+      lv_obj_invalidate(lv_screen_active());
+      lv_refr_now(nullptr);
+    }
     if (!panel.synchronize())
     {
       return;
@@ -366,14 +389,17 @@ SleepResult Ui::sleepFor(uint64_t microseconds)
 
   if (!panel.end())
   {
+    restoreAfterSleepPrep();
     return SleepResult::NotAttempted;
   }
   panelStopped = true;
 
 #if HMI_TOUCH_SLEEP_WHILE_IDLE
-  if (!touch.enterSleep())
+  resetTouch();
+  if (!touch.configureGesture() || !touch.enterGestureMode())
   {
-    LOG_PRINTLN("GT911 would not enter low-power mode; staying awake instead of burning its idle current.");
+    LOG_PRINTLN("GT911 would not enter gesture mode; staying awake instead of burning its idle current.");
+    restoreAfterSleepPrep();
     return SleepResult::NotAttempted;
   }
 #endif
@@ -406,19 +432,29 @@ SleepResult Ui::sleepFor(uint64_t microseconds)
   rtc_gpio_deinit(GPIO_NUM_4);
   pinMode(TOUCH_INT_PIN, INPUT);
 
-#if HMI_TOUCH_SLEEP_WHILE_IDLE
-  touch.exitSleep();
-#endif
+  // The controller is still in Gesture mode, where it reports no coordinates, so it has to be reset before
+  // touch works again. Its gesture register is read first, because that is the only evidence of what the
+  // INT pulse actually was.
+  uint8_t gesture = 0;
+  if (cause == ESP_SLEEP_WAKEUP_EXT0)
+  {
+    touch.readGesture(gesture);
+  }
 
   if (error != ESP_OK)
   {
     LOG_PRINTF("Hmi light sleep failed: %s\n", esp_err_to_name(error));
+    restoreAfterSleepPrep();
     return SleepResult::NotAttempted;
   }
 
+  resetTouch();
+
   if (cause == ESP_SLEEP_WAKEUP_EXT0)
   {
-    return SleepResult::WokeByTouch;
+    // A pulse with no gesture behind it is noise, not a wake request; leaving it as a timer wake keeps the
+    // screen dark instead of relighting on every spurious edge.
+    return gesture != 0 ? SleepResult::WokeByTouch : SleepResult::WokeByTimer;
   }
 
   return SleepResult::WokeByTimer;
