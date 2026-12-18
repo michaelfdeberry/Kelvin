@@ -217,6 +217,7 @@ export class SensorSettings extends LitElement {
                         id="temperature-offset"
                         name="temperature-offset"
                         step="0.1"
+                        pattern="^-?[0-9]+(\\.[0-9]+)?$"
                         .value=${convertDeltaToPreferredUnit(this.preferences.temperatureUnit, this.sensor?.temperatureCOffset ?? 0)}
                       ></app-number-input>
                     </label>
@@ -235,6 +236,7 @@ export class SensorSettings extends LitElement {
                             id="humidity-offset"
                             name="humidity-offset"
                             step="0.1"
+                            pattern="^-?[0-9]+(\\.[0-9]+)?$"
                             .value=${this.sensor?.humidityPercentageOffset ?? 0}
                           ></app-number-input>
                         </label>
@@ -254,7 +256,8 @@ export class SensorSettings extends LitElement {
                             class="form-control__input"
                             id="co2-offset"
                             name="co2-offset"
-                            step="0.1"
+                            step="1"
+                            pattern="^-?[0-9]+$"
                             .value=${this.sensor?.cO2LevelPpmOffset ?? 0}
                           ></app-number-input>
                         </label>

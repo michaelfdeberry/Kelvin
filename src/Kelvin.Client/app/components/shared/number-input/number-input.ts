@@ -51,7 +51,7 @@ export class NumberInput extends LitElement {
   inputmode: string = 'decimal';
 
   @property({ type: String })
-  pattern: string = '^[0-9]+(.[0-9]+)?$';
+  pattern: string = '^[0-9]+(\\.[0-9]+)?$';
 
   private label: HTMLLabelElement | null = null;
 
