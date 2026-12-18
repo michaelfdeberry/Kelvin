@@ -13,9 +13,11 @@ import { events } from '../../../../events.js';
 import { Sensor } from '../../../../models/sensors.js';
 import resources from '../../../../services/api-resources.js';
 import { apiPut } from '../../../../services/api.js';
-import { dispatchCustomEvent, dispatchToast } from '../../../../services/utilities.js';
+import { convertDeltaToPreferredUnit, dispatchCustomEvent, dispatchToast } from '../../../../services/utilities.js';
 import sharedStyles from '../../../../shared.styles.js';
 import { Modal } from '../../../shared/modal/modal.js';
+import { preferencesContext } from '../../../../contexts/preferences-context.js';
+import { Preferences } from '../../../../models/preferences.js';
 
 @customElement('app-sensor-settings')
 export class SensorSettings extends LitElement {
@@ -23,6 +25,9 @@ export class SensorSettings extends LitElement {
 
   @consume({ context: sensorsContext, subscribe: true })
   sensors!: Sensor[];
+
+  @consume({ context: preferencesContext, subscribe: true })
+  private preferences!: Preferences;
 
   @property({ type: String })
   sensorId = '';
@@ -84,7 +89,7 @@ export class SensorSettings extends LitElement {
       hasHumiditySensor,
       hasCO2Sensor,
       hasBattery,
-      temperatureCOffset: temperatureOffset,
+      temperatureCOffset: convertDeltaToPreferredUnit(this.preferences.temperatureUnit, temperatureOffset),
       cO2LevelPpmOffset: co2Offset,
       humidityPercentageOffset: humidityOffset,
     };
