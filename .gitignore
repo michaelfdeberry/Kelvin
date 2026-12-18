@@ -11,6 +11,9 @@ libraries/
 
 node_modules/
 
+# Throwaway hardware test rigs, not part of the firmware tree
+tools/
+
 # Client build output, published into the server's wwwroot
 src/Kelvin.Server/wwwroot/
 

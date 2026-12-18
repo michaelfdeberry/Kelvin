@@ -19,14 +19,45 @@
 //
 // The RGB panel is driven directly via esp_lcd (RgbPanel); backlight, touch-reset and GT911 touch go through
 // Wire (IoExtension/Gt911Touch).
+// What Ui::sleepFor() actually achieved. Collapsing "couldn't sleep" into "touched" is what previously
+// made a flaky touch read relight the backlight forever, so the caller needs to tell these apart.
+enum class SleepResult
+{
+  WokeByTouch,
+  WokeByTimer,
+  NotAttempted,
+};
+
 class Ui
 {
 public:
   void begin(Communicator &communicatorRef);
+
+  // Minimal bring-up for a deep-sleep timer wake, where the display and LVGL are deliberately never
+  // initialized: the touch controller still has to be reachable so the next sleep can read its wake
+  // polarity and put itself back to sleep.
+  void beginTouchOnly();
+
+  // False until begin() has built the widget tree. The deep-sleep timer-wake path reads the sensor and
+  // battery without initializing LVGL at all, so every apply*/notify entry point has to check this.
+  bool uiReady() const { return lvglReady; }
+
   void tick();
   bool isScreenOff() const { return !backlightOn; }
-  bool sleepFor(uint64_t microseconds);
+  SleepResult sleepFor(uint64_t microseconds);
   void wakeScreen();
+
+  // Arms the low-power state for deep sleep, where the ESP32 reboots instead of retaining RAM: backlight
+  // off, RGB driver released, touch controller in its low-power mode. `touchWakesHigh` reports the level
+  // that GPIO4 must reach to signal a touch, which the caller needs for EXT0 and which can only be read
+  // before the controller is put to sleep. Returns false if either step failed, in which case the caller
+  // should stay awake rather than burn several mA for the whole sleep window.
+  // Puts the panel into its fully dark, low-power hardware state (backlight off, RGB driver released,
+  // touch controller in its low-power mode) and arms EXT0 on the touch interrupt, including the RTC pad
+  // biasing the ESP32 needs to see a level change while asleep. The caller then arms whatever else it
+  // wants (a timer) and starts deep sleep, which reboots rather than retaining RAM. Returns false if any
+  // step failed, in which case the caller should stay awake rather than sleep in a worse power state.
+  bool prepareForDeepSleep();
 
   // Called once a full ThermostatStateChunk set has been reassembled by HmiFrameReassembler.
   bool applyThermostatState(const uint8_t *state, size_t stateLength);
@@ -61,9 +92,21 @@ public:
 
   void openSettings();
   void closeSettings();
-  void notify(const HmiNotification &notification) { notifications.show(notification); }
-  void dismissNotification(const uint8_t id[16]) { notifications.dismiss(id); }
-  void clearPersistentNotifications() { notifications.clearPersistent(); }
+  void notify(const HmiNotification &notification)
+  {
+    if (lvglReady)
+      notifications.show(notification);
+  }
+  void dismissNotification(const uint8_t id[16])
+  {
+    if (lvglReady)
+      notifications.dismiss(id);
+  }
+  void clearPersistentNotifications()
+  {
+    if (lvglReady)
+      notifications.clearPersistent();
+  }
 
 private:
   struct ModeButtonBinding
@@ -80,6 +123,7 @@ private:
   RgbPanel panel;
   Gt911Touch touch;
   IoExtension ioExtension;
+  bool lvglReady = false;
   unsigned long lastTouchTime = 0;
   bool backlightOn = true;
   bool suppressTouchUntilRelease = false;

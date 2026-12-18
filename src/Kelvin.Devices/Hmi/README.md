@@ -144,10 +144,13 @@ while the ESP32 sleeps.
 
 Configuration in `Config.h`:
 
-- `BATTERY_PACK_APA` defaults to `0x36`, Adafruit's 3000mAh preset, the largest preset in its library.
-  This is a starting point, **not a calibrated 10000mAh profile**. Validate the reported percentage over
-  a full charge/discharge cycle and obtain the appropriate APA for the actual pack; do not enter `10000`
-  into this one-byte register or scale the percentage by pack capacity.
+- `BATTERY_PACK_APA` is `0x36`, which is the **largest value the LC709203F accepts**, not a placeholder
+  waiting to be calibrated. APA is a one-byte scaling code whose datasheet table ends at 3000mAh, and
+  `setBattProfile` only picks between two discharge curves, so there is no way to tell the chip about a
+  bigger pack. Do not enter `10000` into this one-byte register or scale the percentage by pack capacity.
+  The practical consequence: on the 10000mAh pack the gauge reports against a 3000mAh model, so it reads
+  roughly three times pessimistic and shows "empty" while most of the pack is still there. Read the
+  percentage as a trend, not a charge level.
 - `BATTERY_TEMPERATURE_C` defaults to 25 C. With no battery thermistor attached, firmware uses I2C
   temperature mode and supplies this fixed assumed pack temperature. Adjust it for the installation;
   this is not a battery-temperature measurement or charging-safety control.
@@ -160,7 +163,9 @@ because display load sags the cell, so only a sustained move of at least `BATTER
 changes the indicator: a rise that large sets `charging` true, a fall that large clears it, and the
 baseline then follows the reading so the next move is measured from there. Smaller moves, equal readings
 and failed reads leave the state and baseline alone; the first reading after boot only sets a baseline
-and starts without a bolt. Light sleep preserves both. On a 10000mAh pack, 1% is roughly 10-20 minutes of
+and starts without a bolt. Light sleep preserves both; in deep sleep a timer wake is a cold reboot, so the
+baseline starts over on each wake and the bolt needs one more accepted move before it appears. On a
+10000mAh pack, 1% is roughly 10-20 minutes of
 charge or discharge, so the bolt lags a real plug change by that much - raise the threshold for a steadier
 indicator, lower it for a faster one. This is still not a charger-status signal: the boosted USB supply is
 present on both battery and charger power, and the gauge itself cannot distinguish them.
@@ -172,10 +177,28 @@ The backlight turns off after 60 seconds without a touch, configured by `DISPLAY
 released, so waking the panel cannot accidentally change a setting. The timeout applies on both battery
 and external power.
 
-After the backlight turns off, the ESP32 enters light sleep with Wi-Fi/ESP-NOW stopped and the RGB panel
-driver released. The GT911 touch controller stays powered; its interrupt on GPIO4 wakes the ESP32.
-The interrupt polarity is read from the controller's configuration rather than assumed. RAM and the
-current UI page are retained. The timeout applies on external power too.
+After the backlight turns off, the ESP32 sleeps with Wi-Fi/ESP-NOW stopped and the RGB panel driver
+released. Which sleep it uses is `HMI_SLEEP_MODE` in `Config.h`:
+
+- `HMI_SLEEP_MODE_LIGHT` (default) keeps RAM alive, so touch wake is instant and the current UI page
+  survives. The catch is that "keeps RAM alive" also keeps the PSRAM, the panel's logic and the board's
+  3.3V rail fully powered, and that is where most of the idle current actually is.
+- `HMI_SLEEP_MODE_DEEP` powers the module down between sensor polls. Wake is a cold reboot, so the
+  bootloader and PSRAM come up again (~1s) and the display and touch are fully re-initialized. On a timer
+  wake, `setup()` detects the reset reason and skips LVGL entirely: it brings up only the touch controller,
+  takes one sensor reading, uplinks it and goes back to sleep. The full UI is built only when a touch woke
+  the panel, or when that minimal bring-up fails and the panel falls back to normal operation.
+
+While asleep, the CPU is also left at `CPU_FREQUENCY_MHZ_IDLE` (80) instead of
+`CPU_FREQUENCY_MHZ_ACTIVE` (240); the frequency is raised again on wake. The workload with the screen off
+is I2C and radio waits rather than LVGL rendering, and Node makes the same cut. `HMI_TOUCH_SLEEP_WHILE_IDLE`
+puts the GT911 into its own low-power mode for the whole sleep window instead of leaving it running; it
+still produces the wake interrupt from there, but if a board revision turns out not to support that, this
+is the single knob to turn off.
+
+The GT911 interrupt on GPIO4 is what wakes the ESP32, and the interrupt polarity is read from the
+controller's configuration rather than assumed. In light sleep, RAM and the current UI page are retained.
+The timeout applies on external power too.
 
 A timer wakes the ESP32 for the normal sensor-reading interval without lighting the screen. Touch wake
 restores the radio before restarting the RGB driver, redraws the screen, and resynchronizes RGB DMA
@@ -200,7 +223,7 @@ current on the real board to confirm power savings; light sleep does not power d
 ## Directory layout
 
 - `Hmi.ino` - setup/loop: reads the sensor, drains downlink messages, ticks LVGL.
-- `Config.h` - gateway MAC, sensor bus pins, display resolution (confirmed 1024x600).
+- `Config.h` - gateway MAC, sensor bus pins, display resolution (confirmed 1024x600), sleep mode and CPU frequency knobs.
 - `src/display/RgbPanel.h`/`.cpp` - installs the ESP-IDF RGB panel driver (pins/timing from the official demo).
 - `src/io/Gt911Touch.h`/`.cpp` - reads the GT911 touch controller over `Wire`.
 - `src/io/IoExtension.h`/`.cpp` - drives the IO extension chip's Mode/Output registers directly (backlight,

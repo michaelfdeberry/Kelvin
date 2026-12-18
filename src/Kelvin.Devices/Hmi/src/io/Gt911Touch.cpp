@@ -1,11 +1,31 @@
 #include "Gt911Touch.h"
 
-bool Gt911Touch::begin(TwoWire &wire, uint8_t i2cAddress)
+bool Gt911Touch::begin(TwoWire &wire, uint8_t i2cAddress, int8_t interruptPin)
 {
   bus = &wire;
   address = i2cAddress;
+  intPin = interruptPin;
   bus->beginTransmission(address);
   return bus->endTransmission() == 0;
+}
+
+bool Gt911Touch::enterSleep()
+{
+  return writeRegister(POWER_MODE_REGISTER, 0x05);
+}
+
+bool Gt911Touch::exitSleep()
+{
+  // The controller only latches the wake command if INT is stroked: driven high, then released.
+  // Mirrors esp_lcd_touch_gt911's exit_sleep, which is the proven sequence for this controller.
+  if (intPin >= 0)
+  {
+    pinMode(intPin, OUTPUT);
+    digitalWrite(intPin, HIGH);
+    delay(5);
+    pinMode(intPin, INPUT);
+  }
+  return writeRegister(POWER_MODE_REGISTER, 0x00);
 }
 
 bool Gt911Touch::read(int16_t &x, int16_t &y)
@@ -87,11 +107,11 @@ bool Gt911Touch::readRegister(uint16_t reg, uint8_t *buffer, size_t length)
   return true;
 }
 
-void Gt911Touch::writeRegister(uint16_t reg, uint8_t value)
+bool Gt911Touch::writeRegister(uint16_t reg, uint8_t value)
 {
   bus->beginTransmission(address);
   bus->write(reg >> 8);
   bus->write(reg & 0xFF);
   bus->write(value);
-  bus->endTransmission();
+  return bus->endTransmission() == 0;
 }

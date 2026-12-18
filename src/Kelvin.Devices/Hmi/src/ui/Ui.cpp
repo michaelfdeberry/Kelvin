@@ -133,6 +133,36 @@ void Ui::touchReadCallback(lv_indev_t *indev, lv_indev_data_t *data)
   }
 }
 
+void Ui::beginTouchOnly()
+{
+  uiInstance = this;
+
+  // Same reset dance as begin(), but with the backlight pin held low the whole time so a timer wake
+  // never flashes the panel.
+  ioExtension.begin(Wire);
+  ioExtension.initialize((uint8_t)~(1u << IoExtensionPin::BACKLIGHT));
+  ioExtension.setOutput(IoExtensionPin::TOUCH_RESET, false);
+  pinMode(TOUCH_INT_PIN, OUTPUT);
+  delay(100);
+  digitalWrite(TOUCH_INT_PIN, LOW);
+  delay(100);
+  ioExtension.setOutput(IoExtensionPin::TOUCH_RESET, true);
+  delay(50);
+  pinMode(TOUCH_INT_PIN, INPUT);
+  delay(150);
+
+  if (!touch.begin(Wire, 0x5D, TOUCH_INT_PIN))
+  {
+    LOG_PRINTLN("GT911 touch controller did not respond at 0x5D.");
+  }
+
+  // The controller is still in its low-power mode from the sleep we just woke from, and its wake polarity
+  // can only be read once it's awake again.
+  touch.exitSleep();
+  backlightOn = false;
+  panelStopped = true;
+}
+
 void Ui::begin(Communicator &communicatorRef)
 {
   communicator = &communicatorRef;
@@ -155,10 +185,12 @@ void Ui::begin(Communicator &communicatorRef)
   pinMode(TOUCH_INT_PIN, INPUT);
   delay(150);
 
-  if (!touch.begin(Wire))
-  {
+  if (!touch.begin(Wire, 0x5D, TOUCH_INT_PIN))
     LOG_PRINTLN("GT911 touch controller did not respond at 0x5D.");
-  }
+
+  // A deep-sleep boot leaves the controller in its low-power mode from the previous sleep, and it won't
+  // report touches until it's woken. Harmless if it was already awake.
+  touch.exitSleep();
 
   LOG_PRINTLN("Starting RGB panel...");
   if (!panel.begin())
@@ -222,6 +254,7 @@ void Ui::begin(Communicator &communicatorRef)
   refreshSensorCard();
 
   lastTouchTime = millis();
+  lvglReady = true;
   LOG_PRINTLN("LVGL initialized.");
 }
 
@@ -237,11 +270,63 @@ void Ui::tick()
   {
     ioExtension.setOutput(IoExtensionPin::BACKLIGHT, false);
     backlightOn = false;
+    // Nothing left needs the fast clock until the next touch.
+    setCpuFrequencyMhz(CPU_FREQUENCY_MHZ_IDLE);
   }
+}
+
+bool Ui::prepareForDeepSleep()
+{
+  ioExtension.setOutput(IoExtensionPin::BACKLIGHT, false);
+  backlightOn = false;
+
+  // The wake level can only be read while the controller is still awake.
+  bool activeHigh;
+  if (!touch.readInterruptLevel(activeHigh))
+  {
+    LOG_PRINTLN("Cannot read touch wake polarity; not entering deep sleep.");
+    return false;
+  }
+
+  if (!panel.end())
+  {
+    return false;
+  }
+  panelStopped = true;
+
+#if HMI_TOUCH_SLEEP_WHILE_IDLE
+  // Deep sleep reboots the ESP32 but leaves the touch controller powered, so it has to be put to sleep
+  // explicitly or its running current is paid for the entire sleep window.
+  if (!touch.enterSleep())
+  {
+    LOG_PRINTLN("GT911 would not enter low-power mode; not entering deep sleep.");
+    return false;
+  }
+#endif
+
+  if (esp_sleep_enable_ext0_wakeup(GPIO_NUM_4, activeHigh ? 1 : 0) != ESP_OK)
+  {
+    return false;
+  }
+
+  // The pad has to be biased against the idle level or the ESP32 can't see the transition while asleep.
+  if (activeHigh)
+  {
+    rtc_gpio_pullup_dis(GPIO_NUM_4);
+    rtc_gpio_pulldown_en(GPIO_NUM_4);
+  }
+  else
+  {
+    rtc_gpio_pullup_en(GPIO_NUM_4);
+    rtc_gpio_pulldown_dis(GPIO_NUM_4);
+  }
+  return true;
 }
 
 void Ui::wakeScreen()
 {
+  setCpuFrequencyMhz(CPU_FREQUENCY_MHZ_ACTIVE);
+
   if (panelStopped)
   {
     if (!panel.begin())
@@ -264,26 +349,34 @@ void Ui::wakeScreen()
   lastTouchTime = millis();
 }
 
-bool Ui::sleepFor(uint64_t microseconds)
+SleepResult Ui::sleepFor(uint64_t microseconds)
 {
   int16_t touchX, touchY;
   if (touch.read(touchX, touchY))
   {
-    return true;
+    return SleepResult::WokeByTouch;
   }
 
   bool activeHigh;
   if (!touch.readInterruptLevel(activeHigh))
   {
     LOG_PRINTLN("Cannot read touch wake polarity; skipping sleep.");
-    return true;
+    return SleepResult::NotAttempted;
   }
 
   if (!panel.end())
   {
-    return true;
+    return SleepResult::NotAttempted;
   }
   panelStopped = true;
+
+#if HMI_TOUCH_SLEEP_WHILE_IDLE
+  if (!touch.enterSleep())
+  {
+    LOG_PRINTLN("GT911 would not enter low-power mode; staying awake instead of burning its idle current.");
+    return SleepResult::NotAttempted;
+  }
+#endif
 
   esp_err_t error = esp_sleep_enable_ext0_wakeup(GPIO_NUM_4, activeHigh ? 1 : 0);
   if (error == ESP_OK)
@@ -313,18 +406,22 @@ bool Ui::sleepFor(uint64_t microseconds)
   rtc_gpio_deinit(GPIO_NUM_4);
   pinMode(TOUCH_INT_PIN, INPUT);
 
+#if HMI_TOUCH_SLEEP_WHILE_IDLE
+  touch.exitSleep();
+#endif
+
   if (error != ESP_OK)
   {
     LOG_PRINTF("Hmi light sleep failed: %s\n", esp_err_to_name(error));
-    return true;
+    return SleepResult::NotAttempted;
   }
 
   if (cause == ESP_SLEEP_WAKEUP_EXT0)
   {
-    return true;
+    return SleepResult::WokeByTouch;
   }
 
-  return false;
+  return SleepResult::WokeByTimer;
 }
 
 void Ui::buildHeader(lv_obj_t *parent)
@@ -733,6 +830,9 @@ void Ui::commitSliderSetPoints()
 
 void Ui::applyBattery(int level, bool charging)
 {
+  if (!lvglReady)
+    return;
+
   if (level < 0)
   {
     lv_label_set_text(batteryLabel, "");
@@ -825,6 +925,9 @@ bool Ui::applyThermostatState(const uint8_t *state, size_t stateLength)
   }
 
   thermostatState = parsed;
+  if (!lvglReady)
+    return true;
+
   refreshDial();
   refreshModeButtons();
   refreshFanButton();
@@ -834,12 +937,18 @@ bool Ui::applyThermostatState(const uint8_t *state, size_t stateLength)
 
 void Ui::applyControlState(const ControlCallState &state)
 {
+  if (!lvglReady)
+    return;
+
   controlState = state;
   refreshDial();
 }
 
 void Ui::applyEnvironmentAverage(const EnvironmentAverageReading &reading)
 {
+  if (!lvglReady)
+    return;
+
   // Only the environment/humidity/CO2 fields are refreshed here - the HVAC call state and target
   // temperature stay whatever the last ControlStateChanged push said, since this message doesn't carry them.
   controlState.hasEnvironmentTemperature = true;
@@ -856,12 +965,19 @@ void Ui::applyEnvironmentReading(float temperatureC, float humidityPercentage)
   hasEnvironmentReading = true;
   environmentTemperatureC = temperatureC;
   environmentHumidityPercentage = humidityPercentage;
+
+  if (!lvglReady)
+    return;
+
   refreshDial();
   refreshSensorCard();
 }
 
 void Ui::applyPreferences()
 {
+  if (!lvglReady)
+    return;
+
   lv_slider_set_range(setPointSlider, sliderMin(), sliderMax());
 
   char endText[16];

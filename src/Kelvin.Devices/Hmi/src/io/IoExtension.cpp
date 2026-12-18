@@ -6,8 +6,9 @@ void IoExtension::begin(TwoWire &wire)
   bus = &wire;
 }
 
-void IoExtension::initialize()
+void IoExtension::initialize(uint8_t initialOutput)
 {
+  outputValue = initialOutput;
   writeRegister(MODE_REGISTER, 0xFF); // all pins output, matching the official demo's IO_EXTENSION_Init()
   writeRegister(OUTPUT_REGISTER, outputValue);
 }
