@@ -20,9 +20,11 @@ bool Gt911Touch::configureGesture()
   // is updated and Config_Fresh is set, so the area is read whole, patched, and written back in one pass.
   static const size_t CONFIG_LENGTH = CONFIG_LAST_REGISTER - CONFIG_FIRST_REGISTER + 1;
   uint8_t config[CONFIG_LENGTH];
+  // A failed read is not evidence the controller refuses configuration - it is usually a bus glitch - so it
+  // stays retryable. Only a rejected write is cached, because that is what a write-protected config area
+  // produces, and retrying it every idle window would just repeat the same four transfers forever.
   if (!readBlock(CONFIG_FIRST_REGISTER, config, CONFIG_LENGTH))
   {
-    gestureConfigFailed = true;
     return false;
   }
 

@@ -249,6 +249,11 @@ Three details come from the guide rather than from this board:
 - Mode changes require a hardware reset first ("reset is required before sending command"), and the reset is
   also the only way back out of Gesture mode, so `Ui` pulses the reset line through the IO helper on both
   entry and exit.
+- The guide documents the wake as INT outputting "a high level or a pulse that is greater than 250us", and
+  the interrupt polarity register it reads (`0x804D`) is described in terms of touch-report frames, not wake
+  pulses. So this code arms EXT0 and the RTC pad for a high level once Gesture mode is entered, and uses the
+  polarity read from the controller only when Gesture mode is not used. Whether the polarity setting also
+  inverts the wake pulse is not documented either way; this is inference from what the guide does state.
 - Gesture settings live in the configuration area (`0x8047`-`0x80FE`), where section 4.4 requires updating
   `Config_Chksum` (`0x80FF`) and setting `Config_Fresh` (`0x8100`) or the writes are ignored. The area is
   read whole, patched and written back in 64-byte chunks, because Wire's buffers are 128 bytes by default.

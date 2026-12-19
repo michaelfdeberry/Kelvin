@@ -302,6 +302,10 @@ bool Ui::prepareForDeepSleep()
     restoreAfterSleepPrep();
     return false;
   }
+  // The polarity read above belongs to Normal-mode touch reporting. A gesture wake pulse is documented as
+  // INT going high, so once Gesture mode is entered that is the level EXT0 has to watch; keeping an
+  // active-low configuration here would arm EXT0 on the idle level and wake instantly.
+  activeHigh = true;
 #endif
 
   if (esp_sleep_enable_ext0_wakeup(GPIO_NUM_4, activeHigh ? 1 : 0) != ESP_OK)
@@ -402,6 +406,8 @@ SleepResult Ui::sleepFor(uint64_t microseconds)
     restoreAfterSleepPrep();
     return SleepResult::NotAttempted;
   }
+  // A gesture wake pulse is INT going high, whatever the Normal-mode polarity configured above.
+  activeHigh = true;
 #endif
 
   esp_err_t error = esp_sleep_enable_ext0_wakeup(GPIO_NUM_4, activeHigh ? 1 : 0);
@@ -432,6 +438,7 @@ SleepResult Ui::sleepFor(uint64_t microseconds)
   rtc_gpio_deinit(GPIO_NUM_4);
   pinMode(TOUCH_INT_PIN, INPUT);
 
+#if HMI_TOUCH_SLEEP_WHILE_IDLE
   // The controller is still in Gesture mode, where it reports no coordinates, so it has to be reset before
   // touch works again. Its gesture register is read first, because that is the only evidence of what the
   // INT pulse actually was.
@@ -440,6 +447,7 @@ SleepResult Ui::sleepFor(uint64_t microseconds)
   {
     touch.readGesture(gesture);
   }
+#endif
 
   if (error != ESP_OK)
   {
@@ -448,6 +456,7 @@ SleepResult Ui::sleepFor(uint64_t microseconds)
     return SleepResult::NotAttempted;
   }
 
+#if HMI_TOUCH_SLEEP_WHILE_IDLE
   resetTouch();
 
   if (cause == ESP_SLEEP_WAKEUP_EXT0)
@@ -456,6 +465,14 @@ SleepResult Ui::sleepFor(uint64_t microseconds)
     // screen dark instead of relighting on every spurious edge.
     return gesture != 0 ? SleepResult::WokeByTouch : SleepResult::WokeByTimer;
   }
+#else
+  // Without Gesture mode the controller kept reporting coordinates, so an EXT0 edge is an ordinary touch
+  // and the pending point must survive - resetting the chip here would discard it.
+  if (cause == ESP_SLEEP_WAKEUP_EXT0)
+  {
+    return SleepResult::WokeByTouch;
+  }
+#endif
 
   return SleepResult::WokeByTimer;
 }
