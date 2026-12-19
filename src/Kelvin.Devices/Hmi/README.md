@@ -144,10 +144,8 @@ while the ESP32 sleeps.
 
 Configuration in `Config.h`:
 
-- `BATTERY_PACK_APA` defaults to `0x36`, Adafruit's 3000mAh preset, the largest preset in its library.
-  This is a starting point, **not a calibrated 10000mAh profile**. Validate the reported percentage over
-  a full charge/discharge cycle and obtain the appropriate APA for the actual pack; do not enter `10000`
-  into this one-byte register or scale the percentage by pack capacity.
+- `BATTERY_PACK_APA` is `0x36`, the largest typical value in the gauge's APA table. It adjusts the
+  impedance around the battery and is not a capacity in mAh. See "Fuel gauge accuracy" below.
 - `BATTERY_TEMPERATURE_C` defaults to 25 C. With no battery thermistor attached, firmware uses I2C
   temperature mode and supplies this fixed assumed pack temperature. Adjust it for the installation;
   this is not a battery-temperature measurement or charging-safety control.
@@ -160,10 +158,106 @@ because display load sags the cell, so only a sustained move of at least `BATTER
 changes the indicator: a rise that large sets `charging` true, a fall that large clears it, and the
 baseline then follows the reading so the next move is measured from there. Smaller moves, equal readings
 and failed reads leave the state and baseline alone; the first reading after boot only sets a baseline
-and starts without a bolt. Light sleep preserves both. On a 10000mAh pack, 1% is roughly 10-20 minutes of
+and starts without a bolt. Light sleep preserves both; in deep sleep a timer wake is a cold reboot, so the
+baseline starts over on each wake and the bolt needs one more accepted move before it appears. On a
+10000mAh pack, 1% is roughly 10-20 minutes of
 charge or discharge, so the bolt lags a real plug change by that much - raise the threshold for a steadier
 indicator, lower it for a faster one. This is still not a charger-status signal: the boosted USB supply is
 present on both battery and charger power, and the gauge itself cannot distinguish them.
+
+## Fuel gauge accuracy
+
+The LC709203F has no current sense. Its HG-CVR algorithm estimates current by separating the measured
+cell voltage into an open-circuit voltage and a load-dependent drop, and dividing that drop by an internal
+impedance taken from lookup tables in the chip (datasheet sections "HG-CVR" and "Adjustment Pack
+Application"). The percentage it reports is the output of that model.
+
+APA (register `0x0B`, `BATTERY_PACK_APA`) is the one parameter the datasheet expects a user to tune. The
+register description is "Sets Parasitic impedance" and the datasheet lists "Adjustment for the Parasitic
+Impedance around the Battery" as a feature: APA compensates for the impedance of the wiring between the
+pack and the gauge, not for the cell's own internal impedance, which comes from the profile lookup tables
+selected by register `0x12`. Table 7 of the onsemi datasheet (document `LC709203F/D`,
+[PDF](https://docs.rs-online.com/bf5f/0900766b815fe371.pdf)) gives typical values by design capacity per
+cell, and the largest listed is 3000 mAh at `0x36`:
+
+| Design capacity | 100 mAh | 200 mAh | 500 mAh | 1000 mAh | 2000 mAh | 3000 mAh |
+| --- | --- | --- | --- | --- | --- | --- |
+| APA | `0x08` | `0x0B` | `0x10` | `0x19` | `0x2D` | `0x36` |
+
+Two consequences for this panel's 10000 mAh pack:
+
+- APA is not a capacity field. Writing `10000` (or `0x37` and up as a capacity substitute) is outside the
+  documented table, and the percentage must not be rescaled by pack capacity afterwards.
+- The datasheet does not characterize what the gauge reports when the pack is larger than its table. The
+  `tools/BatteryCal` rig measures the real relationship by discharging a full pack to a cutoff voltage and
+  comparing elapsed time and cell voltage against the percentage the gauge claimed.
+
+The register itself accepts the full `0x0000`-`0x00FF` range, and the datasheet says "the deeper adjustment
+of APA may improve the accuracy" - values beyond the table are writable, not rejected. What they do is not
+specified, and the datasheet does not state the sign of the effect, so this README makes no claim about
+which direction an out-of-table APA would move the reading. The only observation the table supports is a
+correlation: within the documented range, higher design capacity pairs with a higher APA value.
+
+`BATTERY_TEMPERATURE_C` and the charge-inference threshold are described above. `BATTERY_PROFILE` is the
+profile register (0x12), which selects between two voltage profiles (3.8 V/4.35 V and 3.7 V/4.2 V) and not
+between capacities; `0x0001` matches this 3.7 V pack.
+
+### Gauge initialization and ESP32 restarts
+
+The gauge runs on its own supply and keeps its state-of-charge estimate across an ESP32 restart, a reflash,
+or a deep-sleep wake. Two register writes throw that estimate away:
+
+- Initial RSOC (register `0x07`, `initRSOC()`) re-derives RSOC from the single cell voltage sampled at
+  that instant. The datasheet requires the sample with under 0.025 C of load or charge on the cell -
+  250 mA for a 10000 mAh pack. Boot is the worst moment to take it: the panel's inrush through the boost
+  converter is on the cell, so the sample is a sagged voltage and the estimate starts out low.
+- Change of the Parameter (register `0x12`, `setBattProfile()`) "will execute LSI initialization like
+  battery insertion", which resets all registers and restarts the estimate from scratch.
+
+`Adafruit_LC709203F::begin()` writes register `0x12`, so calling it on every boot discards the estimate
+before firmware has checked whether the gauge needed re-initializing at all. `BatteryMonitor` therefore
+attaches to the bus without `begin()` and reasserts only the writes that are safe to repeat - power mode,
+APA, temperature mode and cell temperature. It probes the voltage and indicator-to-empty registers first,
+and issues the profile write and Initial RSOC only when those readings are implausible, which is the
+substitute for the power-on-reset flag the chip does not expose. A gauge that lost power gets the full
+initialization; one that did not keeps its estimate.
+
+The probe also reads register `0x12` back and compares it with `BATTERY_PROFILE`. Plausible readings say the
+gauge was initialized, not that it was initialized the way the current firmware would choose, so without the
+comparison, changing `BATTERY_PROFILE` and reflashing while the gauge kept power would leave the new value
+never written. The library's `getBattProfile()` is not used for this because a failed read returns `0`, which
+is also a valid profile value.
+
+### Touch wake via GT911 gesture mode
+
+The touch controller stays powered while the ESP32 sleeps, so it has to be put into a low-power mode itself or
+its running current dominates the idle budget. Its plain Sleep mode cannot be used here: the GT911 programming
+guide states that in Sleep mode the host "can be awakened only by pressing Power key (or Home key)", and this
+board has neither, so a finger would produce no wake.
+
+Gesture mode (command `8` to `0x8046`, then to `0x8040`) is the mode that supports wake-without-keys. Per the
+guide, a swipe, double-tap, or written letter then drives INT high or produces a pulse longer than 250us,
+which is the level change the ESP32's EXT0 wake source watches for. The host then reads the gesture register
+`0x814B`; if it records a gesture the host wakes and resets the controller, otherwise it clears the register
+and keeps waiting. `Gt911Touch` implements that: `configureGesture()` enables the four swipes and double-tap
+and sets the minimum swipe distance to four sixteenths of the panel, `enterGestureMode()` sends the two
+command writes, and `readGesture()` reads and clears `0x814B`. A wake with nothing in `0x814B` is treated as
+a timer wake, so a spurious INT edge does not relight the screen.
+
+Three details come from the guide rather than from this board:
+
+- Mode changes require a hardware reset first ("reset is required before sending command"), and the reset is
+  also the only way back out of Gesture mode, so `Ui` pulses the reset line through the IO helper on both
+  entry and exit.
+- Gesture settings live in the configuration area (`0x8047`-`0x80FE`), where section 4.4 requires updating
+  `Config_Chksum` (`0x80FF`) and setting `Config_Fresh` (`0x8100`) or the writes are ignored. The area is
+  read whole, patched and written back in 64-byte chunks, because Wire's buffers are 128 bytes by default.
+- The guide's Green (low power) mode is automatic and needs no command: after a configurable idle period the
+  controller slows its own scan rate and returns to normal scanning on touch.
+
+None of this has been confirmed on hardware. If this board's controller rejects the configuration writes,
+`configureGesture()` reports failure, the panel stays in Normal mode for the sleep window and logs it, and
+`HMI_TOUCH_SLEEP_WHILE_IDLE 0` is the explicit way to stop attempting it.
 
 ## Screen timeout
 
@@ -172,10 +266,27 @@ The backlight turns off after 60 seconds without a touch, configured by `DISPLAY
 released, so waking the panel cannot accidentally change a setting. The timeout applies on both battery
 and external power.
 
-After the backlight turns off, the ESP32 enters light sleep with Wi-Fi/ESP-NOW stopped and the RGB panel
-driver released. The GT911 touch controller stays powered; its interrupt on GPIO4 wakes the ESP32.
-The interrupt polarity is read from the controller's configuration rather than assumed. RAM and the
-current UI page are retained. The timeout applies on external power too.
+After the backlight turns off, the ESP32 sleeps with Wi-Fi/ESP-NOW stopped and the RGB panel driver
+released. Which sleep it uses is `HMI_SLEEP_MODE` in `Config.h`:
+
+- `HMI_SLEEP_MODE_LIGHT` (default) keeps RAM alive, so touch wake is instant and the current UI page
+  survives. The catch is that "keeps RAM alive" also keeps the PSRAM, the panel's logic and the board's
+  3.3V rail fully powered, and that is where most of the idle current actually is.
+- `HMI_SLEEP_MODE_DEEP` powers the module down between sensor polls. Wake is a cold reboot, so the
+  bootloader and PSRAM come up again (~1s) and the display and touch are fully re-initialized. On a timer
+  wake, `setup()` detects the reset reason and skips LVGL entirely: it brings up only the touch controller,
+  takes one sensor reading, uplinks it and goes back to sleep. The full UI is built only when a touch woke
+  the panel, or when that minimal bring-up fails and the panel falls back to normal operation.
+
+While asleep, the CPU is also left at `CPU_FREQUENCY_MHZ_IDLE` (80) instead of
+`CPU_FREQUENCY_MHZ_ACTIVE` (240); the frequency is raised again on wake. The workload with the screen off
+is I2C and radio waits rather than LVGL rendering, and Node makes the same cut. `HMI_TOUCH_SLEEP_WHILE_IDLE`
+puts the GT911 into Gesture mode for the whole sleep window instead of leaving it running; see "Touch wake via
+GT911 gesture mode" above for what that involves and what is still unverified.
+
+The GT911 interrupt on GPIO4 is what wakes the ESP32, and the interrupt polarity is read from the
+controller's configuration rather than assumed. In light sleep, RAM and the current UI page are retained.
+The timeout applies on external power too.
 
 A timer wakes the ESP32 for the normal sensor-reading interval without lighting the screen. Touch wake
 restores the radio before restarting the RGB driver, redraws the screen, and resynchronizes RGB DMA
@@ -188,7 +299,9 @@ control state and preferences. Requests repeat every five seconds until all thre
 successfully. Radio pushes sent while asleep are missed, so the wake snapshot restores changes made
 while the panel was asleep. The server must be updated and restarted along with the firmware.
 
-If sleep setup fails, the screen is restored and the error is logged; another idle timeout retries sleep.
+If sleep setup fails, the panel is restored to its normal on state and the error is logged; another idle
+timeout retries sleep. Every failure path undoes the partial teardown first, because nothing polls touch while
+the screen is dark - a panel left dark by a half-finished sleep attempt would never recover.
 
 To check on hardware, leave the panel untouched for a minute, then touch a control while the screen is
 dark: the screen should wake without changing the setting. Release and touch again to use the control.
@@ -200,7 +313,7 @@ current on the real board to confirm power savings; light sleep does not power d
 ## Directory layout
 
 - `Hmi.ino` - setup/loop: reads the sensor, drains downlink messages, ticks LVGL.
-- `Config.h` - gateway MAC, sensor bus pins, display resolution (confirmed 1024x600).
+- `Config.h` - gateway MAC, sensor bus pins, display resolution (confirmed 1024x600), sleep mode and CPU frequency knobs.
 - `src/display/RgbPanel.h`/`.cpp` - installs the ESP-IDF RGB panel driver (pins/timing from the official demo).
 - `src/io/Gt911Touch.h`/`.cpp` - reads the GT911 touch controller over `Wire`.
 - `src/io/IoExtension.h`/`.cpp` - drives the IO extension chip's Mode/Output registers directly (backlight,

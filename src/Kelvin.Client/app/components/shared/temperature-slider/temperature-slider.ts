@@ -7,7 +7,7 @@ import { styleMap } from 'lit/directives/style-map.js';
 import temperatureSliderStyles from './temperature-slider.styles';
 import { preferencesContext } from '../../../contexts/preferences-context';
 import { Preferences } from '../../../models/preferences';
-import { getPreferredUnit } from '../../../services/utilities';
+import { convertToPreferredUnit, getPreferredUnit } from '../../../services/utilities';
 import sharedStyles from '../../../shared.styles';
 import { Slider } from '../slider/slider';
 import sliderStyles from '../slider/slider.styles';
@@ -33,8 +33,9 @@ export class TemperatureSlider extends Slider {
   @property({ type: Boolean, reflect: true })
   heating = false;
 
-  @property({ type: Number, attribute: 'current-temperature' })
-  currentTemperature?: number;
+  // Callers supply the reading in Celsius, like every other temperature on the wire; value/valueLow/valueHigh are in the preferred unit.
+  @property({ type: Number, attribute: 'current-temperature-c' })
+  currentTemperatureC?: number;
 
   private previousDefaults = { min: 0, max: 100, step: 1 };
 
@@ -67,9 +68,14 @@ export class TemperatureSlider extends Slider {
   }
 
   override render(): TemplateResult {
-    const hasCurrent = this.currentTemperature !== undefined && Number.isFinite(this.currentTemperature);
+    const celsius = this.currentTemperatureC;
+    const current =
+      celsius !== undefined && Number.isFinite(celsius)
+        ? convertToPreferredUnit(this.preferences?.temperatureUnit ?? 'Fahrenheit', celsius)
+        : undefined;
+    const hasCurrent = current !== undefined;
     const span = this.max - this.min;
-    const currentPosition = hasCurrent && span > 0 ? Math.min(100, Math.max(0, ((this.currentTemperature! - this.min) / span) * 100)) : 0;
+    const currentPosition = hasCurrent && span > 0 ? Math.min(100, Math.max(0, ((current! - this.min) / span) * 100)) : 0;
 
     return html`
       <div
@@ -96,9 +102,7 @@ export class TemperatureSlider extends Slider {
         ${
           hasCurrent
             ? html`
-                <span class="temperature-slider__current-label"
-                  >Now ${this.currentTemperature!.toFixed(1)}${getPreferredUnit(this.preferences?.temperatureUnit ?? 'Fahrenheit')}</span
-                >
+                <span class="temperature-slider__current-label">Now ${this.formatValue(current!)}</span>
                 <span
                   class="temperature-slider__current-marker"
                   aria-hidden="true"

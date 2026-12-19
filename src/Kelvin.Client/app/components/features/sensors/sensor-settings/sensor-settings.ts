@@ -13,9 +13,11 @@ import { events } from '../../../../events.js';
 import { Sensor } from '../../../../models/sensors.js';
 import resources from '../../../../services/api-resources.js';
 import { apiPut } from '../../../../services/api.js';
-import { dispatchCustomEvent, dispatchToast } from '../../../../services/utilities.js';
+import { convertDeltaToPreferredUnit, deltaFromPreferredUnit, dispatchCustomEvent, dispatchToast } from '../../../../services/utilities.js';
 import sharedStyles from '../../../../shared.styles.js';
 import { Modal } from '../../../shared/modal/modal.js';
+import { preferencesContext } from '../../../../contexts/preferences-context.js';
+import { Preferences } from '../../../../models/preferences.js';
 
 @customElement('app-sensor-settings')
 export class SensorSettings extends LitElement {
@@ -23,6 +25,9 @@ export class SensorSettings extends LitElement {
 
   @consume({ context: sensorsContext, subscribe: true })
   sensors!: Sensor[];
+
+  @consume({ context: preferencesContext, subscribe: true })
+  private preferences!: Preferences;
 
   @property({ type: String })
   sensorId = '';
@@ -84,7 +89,7 @@ export class SensorSettings extends LitElement {
       hasHumiditySensor,
       hasCO2Sensor,
       hasBattery,
-      temperatureCOffset: temperatureOffset,
+      temperatureCOffset: deltaFromPreferredUnit(this.preferences.temperatureUnit, temperatureOffset),
       cO2LevelPpmOffset: co2Offset,
       humidityPercentageOffset: humidityOffset,
     };
@@ -212,7 +217,8 @@ export class SensorSettings extends LitElement {
                         id="temperature-offset"
                         name="temperature-offset"
                         step="0.1"
-                        .value=${this.sensor?.temperatureCOffset ?? 0}
+                        pattern="^-?[0-9]+(\\.[0-9]+)?$"
+                        .value=${convertDeltaToPreferredUnit(this.preferences.temperatureUnit, this.sensor?.temperatureCOffset ?? 0)}
                       ></app-number-input>
                     </label>
                   </div>
@@ -230,6 +236,7 @@ export class SensorSettings extends LitElement {
                             id="humidity-offset"
                             name="humidity-offset"
                             step="0.1"
+                            pattern="^-?[0-9]+(\\.[0-9]+)?$"
                             .value=${this.sensor?.humidityPercentageOffset ?? 0}
                           ></app-number-input>
                         </label>
@@ -249,7 +256,8 @@ export class SensorSettings extends LitElement {
                             class="form-control__input"
                             id="co2-offset"
                             name="co2-offset"
-                            step="0.1"
+                            step="1"
+                            pattern="^-?[0-9]+$"
                             .value=${this.sensor?.cO2LevelPpmOffset ?? 0}
                           ></app-number-input>
                         </label>

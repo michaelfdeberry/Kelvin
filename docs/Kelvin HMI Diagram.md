@@ -89,9 +89,10 @@ Battery percentage comes from the [LC709203F](https://www.adafruit.com/product/4
 helper ADC. Firmware reports unknown (`-1`) on failed/invalid reads and omits the battery field from that
 uplink, so the server keeps "no reading" rather than an empty battery. Once the gauge has produced one
 valid read, a later failed read only re-checks that the chip is still on the bus; a gauge that never
-answered gets its full configuration rewritten. `BATTERY_PACK_APA` in `Config.h` defaults to `0x36`
-(Adafruit's largest, 3000mAh preset); validate and calibrate it for the 10000mAh pack. It is not a
-capacity-in-mAh field. `BATTERY_TEMPERATURE_C` defaults to an assumed 25 C because THERM is unused.
+answered gets its full configuration rewritten. `BATTERY_PACK_APA` in `Config.h` is `0x36`, the largest
+typical value in the gauge's APA table, which ends at 3000 mAh per cell. APA adjusts the impedance around
+the battery and is not a capacity-in-mAh field. The gauge has no current sense, so its percentage is a
+model output; see the HMI README's "Fuel gauge accuracy" section. `BATTERY_TEMPERATURE_C` defaults to an assumed 25 C because THERM is unused.
 This is not temperature-based battery safety protection.
 
 There is no charger-status connection in this wiring, and the bq25185 has no I2C or firmware-visible
@@ -115,7 +116,10 @@ the panel reports 0 for that field.
 Two-way: sends mode, fan, setpoint, schedule, and forecast-lockout changes upstream; receives thermostat configuration, HVAC call state, and system-wide average readings back.
 
 After a minute without touch, the ESP32 sleeps with the backlight off; touch on GT911 interrupt GPIO4
-restores the display and requests thermostat state, control state and preferences again.
+restores the display and requests thermostat state, control state and preferences again. `HMI_SLEEP_MODE`
+in `Config.h` selects light sleep (RAM and UI retained, but PSRAM and panel logic stay powered) or deep
+sleep (module powered down, timer wake is a cold reboot that skips the UI). See the HMI README's screen
+timeout section.
 
 ## Verification and references
 

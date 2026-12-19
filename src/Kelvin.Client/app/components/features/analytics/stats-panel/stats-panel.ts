@@ -25,6 +25,7 @@ import {
   thermostatContext,
 } from '../../../../contexts/thermostat-context.js';
 import { loadControlStats } from '../../../../services/control-analytics.js';
+import { convertDeltaToPreferredUnit, presentAsPreferredUnit } from '../../../../services/utilities.js';
 import sharedStyles from '../../../../shared.styles.js';
 
 import type { ControlStateChange } from '../../../../models/control-state-change.js';
@@ -124,7 +125,7 @@ export class StatsPanel extends LitElement {
     const rows: StatRow[] = [
       {
         label: 'Dead Band:',
-        value: `±${hysteresisC.toFixed(1)}°C (${this.celsiusDeltaToFahrenheit(hysteresisC).toFixed(1)}°F)`,
+        value: `±${this.formatDelta(hysteresisC)}`,
       },
     ];
 
@@ -148,20 +149,14 @@ export class StatsPanel extends LitElement {
     if (this.thermostat.mode === 'Heating' || this.thermostat.mode === 'Automatic') {
       rows.push({
         label: 'Heating Lockout:',
-        value:
-          typeof this.thermostat.heatingLockoutC === 'number'
-            ? `${this.thermostat.heatingLockoutC.toFixed(1)}°C (${this.formatTemperature(this.thermostat.heatingLockoutC)})`
-            : '--',
+        value: typeof this.thermostat.heatingLockoutC === 'number' ? this.formatTemperature(this.thermostat.heatingLockoutC) : '--',
       });
     }
 
     if (this.thermostat.mode === 'Cooling' || this.thermostat.mode === 'Automatic') {
       rows.push({
         label: 'Cooling Lockout:',
-        value:
-          typeof this.thermostat.coolingLockoutC === 'number'
-            ? `${this.thermostat.coolingLockoutC.toFixed(1)}°C (${this.formatTemperature(this.thermostat.coolingLockoutC)})`
-            : '--',
+        value: typeof this.thermostat.coolingLockoutC === 'number' ? this.formatTemperature(this.thermostat.coolingLockoutC) : '--',
       });
     }
 
@@ -198,15 +193,15 @@ export class StatsPanel extends LitElement {
       return [
         {
           label: 'Heating Target:',
-          value: `= ${source.targetTemperatureC.toFixed(1)}°C (${this.formatTemperature(source.targetTemperatureC)})`,
+          value: `= ${this.formatTemperature(source.targetTemperatureC)}`,
         },
         {
           label: 'Heating Trigger:',
-          value: `≤ ${heatingTrigger.toFixed(1)}°C (${this.formatTemperature(heatingTrigger)})`,
+          value: `≤ ${this.formatTemperature(heatingTrigger)}`,
         },
         {
           label: 'Heating Satisfied:',
-          value: `≥ ${heatingSatisfied.toFixed(1)}°C (${this.formatTemperature(heatingSatisfied)})`,
+          value: `≥ ${this.formatTemperature(heatingSatisfied)}`,
         },
       ];
     }
@@ -216,15 +211,15 @@ export class StatsPanel extends LitElement {
     return [
       {
         label: 'Cooling Target:',
-        value: `= ${source.targetTemperatureC.toFixed(1)}°C (${this.formatTemperature(source.targetTemperatureC)})`,
+        value: `= ${this.formatTemperature(source.targetTemperatureC)}`,
       },
       {
         label: 'Cooling Trigger:',
-        value: `≥ ${coolingTrigger.toFixed(1)}°C (${this.formatTemperature(coolingTrigger)})`,
+        value: `≥ ${this.formatTemperature(coolingTrigger)}`,
       },
       {
         label: 'Cooling Satisfied:',
-        value: `≤ ${coolingSatisfied.toFixed(1)}°C (${this.formatTemperature(coolingSatisfied)})`,
+        value: `≤ ${this.formatTemperature(coolingSatisfied)}`,
       },
     ];
   }
@@ -288,17 +283,19 @@ export class StatsPanel extends LitElement {
     return active ? `LOW (${activeLabel})` : `HIGH (${inactiveLabel})`;
   }
 
+  // The panel reports in both units regardless of the preferred one, so the unit is passed explicitly rather than read from preferences.
   private formatTemperature(temperatureC?: number | null): string {
     if (typeof temperatureC !== 'number') {
       return '--';
     }
 
-    const temperatureF = temperatureC * (9 / 5) + 32;
-    return `${temperatureF.toFixed(1)}°F`;
+    return `${presentAsPreferredUnit('Celsius', temperatureC)}°C (${presentAsPreferredUnit('Fahrenheit', temperatureC)}°F)`;
   }
 
-  private celsiusDeltaToFahrenheit(temperatureC: number): number {
-    return temperatureC * (9 / 5);
+  private formatDelta(deltaC: number): string {
+    const celsius = convertDeltaToPreferredUnit('Celsius', deltaC).toFixed(1);
+    const fahrenheit = convertDeltaToPreferredUnit('Fahrenheit', deltaC).toFixed(1);
+    return `${celsius}°C (${fahrenheit}°F)`;
   }
 
   private formatDuration(totalSeconds: number): string {

@@ -23,9 +23,23 @@ private:
   public:
     using Adafruit_LC709203F::readWord;
     using Adafruit_LC709203F::writeWord;
+
+    // Attaches to the bus without running the library's begin(). begin() writes the battery profile
+    // register, and the datasheet states that writing it "will execute LSI initialization like battery
+    // insertion" - so calling it on a gauge that kept power would discard its estimate before this class
+    // ever got a chance to check whether it needed re-initializing.
+    bool attach(TwoWire *wire)
+    {
+      if (!i2c_dev)
+      {
+        i2c_dev = new Adafruit_I2CDevice(LC709203F_I2CADDR_DEFAULT, wire);
+      }
+      return i2c_dev->begin();
+    }
   };
 
-  bool configureGauge();
+  bool configureGauge(bool alreadyInitialized);
+  bool gaugeAlreadyInitialized();
 
   FuelGauge gauge;
   TwoWire *bus = &Wire;
