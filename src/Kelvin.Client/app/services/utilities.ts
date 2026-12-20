@@ -38,38 +38,38 @@ export function dispatchToast(
   return dispatchCustomEvent<ToastDetail>(element, events.toast, detail);
 }
 
-export function presentAsPreferredUnit(temperatureUnit: TemperatureUnit, celsius?: number, fractionDigits: number = 1): string {
+export function presentAsPreferredUnit(preferredUnit: TemperatureUnit, celsius?: number, fractionDigits: number = 1): string {
   if (celsius === undefined || celsius === null) return '';
-  if (temperatureUnit === 'Celsius') return celsius.toFixed(fractionDigits);
+  if (preferredUnit === 'Celsius') return celsius.toFixed(fractionDigits);
   return ((celsius * 9) / 5 + 32).toFixed(fractionDigits);
 }
 
-export function convertToPreferredUnit(temperatureUnit: TemperatureUnit, celsius?: number): number | undefined {
+export function convertToPreferredUnit(preferredUnit: TemperatureUnit, celsius?: number): number | undefined {
   if (celsius === undefined || celsius === null) return undefined;
-  if (temperatureUnit === 'Celsius') return celsius;
+  if (preferredUnit === 'Celsius') return celsius;
 
   const value = (celsius * 9) / 5 + 32;
   return Math.round(value * 10) / 10;
 }
 
-export function fromPreferredUnit(temperatureUnit: TemperatureUnit, value: number): number {
-  if (temperatureUnit === 'Celsius') return value;
+export function fromPreferredUnit(preferredUnit: TemperatureUnit, value: number): number {
+  if (preferredUnit === 'Celsius') return value;
   return ((value - 32) * 5) / 9;
 }
 
-export function getPreferredUnit(temperatureUnit: TemperatureUnit): string {
-  return temperatureUnit === 'Fahrenheit' ? '°F' : '°C';
+export function getPreferredUnit(preferredUnit: TemperatureUnit): string {
+  return preferredUnit === 'Fahrenheit' ? '°F' : '°C';
 }
 
 /** Converts a temperature difference, which unlike an absolute temperature has no +32 offset. */
-export function convertDeltaToPreferredUnit(temperatureUnit: TemperatureUnit, deltaC: number): number {
-  if (temperatureUnit === 'Celsius') return deltaC;
+export function convertDeltaToPreferredUnit(preferredUnit: TemperatureUnit, deltaC: number): number {
+  if (preferredUnit === 'Celsius') return deltaC;
   return Math.round(((deltaC * 9) / 5) * 100) / 100;
 }
 
-export function deltaFromPreferredUnit(temperatureUnit: TemperatureUnit, value: number): number {
-  if (temperatureUnit === 'Celsius') return value;
-  return Math.round(((value * 5) / 9) * 1000) / 1000;
+export function deltaFromPreferredUnit(preferredUnit: TemperatureUnit, value: number): number {
+  if (preferredUnit === 'Celsius') return value;
+  return Math.round(((value * 5) / 9) * 100) / 100;
 }
 
 /**

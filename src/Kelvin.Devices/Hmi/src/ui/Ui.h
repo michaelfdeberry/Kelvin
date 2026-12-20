@@ -19,14 +19,46 @@
 //
 // The RGB panel is driven directly via esp_lcd (RgbPanel); backlight, touch-reset and GT911 touch go through
 // Wire (IoExtension/Gt911Touch).
+// What Ui::sleepFor() actually achieved. Collapsing "couldn't sleep" into "touched" is what previously
+// made a flaky touch read relight the backlight forever, so the caller needs to tell these apart.
+enum class SleepResult
+{
+  WokeByTouch,
+  WokeByTimer,
+  NotAttempted,
+};
+
 class Ui
 {
 public:
   void begin(Communicator &communicatorRef);
+
+  // Minimal bring-up for a deep-sleep timer wake, where the display and LVGL are deliberately never
+  // initialized: the touch controller still has to be reachable so the next sleep can read its wake
+  // polarity and put itself back to sleep.
+  void beginTouchOnly();
+
+  // False until begin() has built the widget tree. The deep-sleep timer-wake path reads the sensor and
+  // battery without initializing LVGL at all, so every apply*/notify entry point has to check this.
+  bool uiReady() const { return lvglReady; }
+
   void tick();
   bool isScreenOff() const { return !backlightOn; }
-  bool sleepFor(uint64_t microseconds);
+  SleepResult sleepFor(uint64_t microseconds);
   void wakeScreen();
+
+  // Puts the panel into its fully dark, low-power hardware state (backlight off, RGB driver released,
+  // touch controller in Gesture mode) and arms EXT0 on the touch interrupt, including the RTC pad biasing
+  // the ESP32 needs to see a level change while asleep. The caller then arms whatever else it wants (a
+  // timer) and starts deep sleep, which reboots rather than retaining RAM. Returns false if any step
+  // failed - having already undone the partial teardown - so the caller can just stay awake.
+  bool prepareForDeepSleep();
+
+  // Undoes a partial or complete sleep preparation: hands the wake pad back to the touch controller,
+  // resets the controller out of Gesture mode, and brings the panel and backlight back up. Called on the
+  // failure paths, where leaving the panel dark would strand the device - nothing polls touch while the
+  // screen is off, so a dead panel would never recover.
+  void restoreAfterSleepPrep();
 
   // Called once a full ThermostatStateChunk set has been reassembled by HmiFrameReassembler.
   bool applyThermostatState(const uint8_t *state, size_t stateLength);
@@ -61,9 +93,21 @@ public:
 
   void openSettings();
   void closeSettings();
-  void notify(const HmiNotification &notification) { notifications.show(notification); }
-  void dismissNotification(const uint8_t id[16]) { notifications.dismiss(id); }
-  void clearPersistentNotifications() { notifications.clearPersistent(); }
+  void notify(const HmiNotification &notification)
+  {
+    if (lvglReady)
+      notifications.show(notification);
+  }
+  void dismissNotification(const uint8_t id[16])
+  {
+    if (lvglReady)
+      notifications.dismiss(id);
+  }
+  void clearPersistentNotifications()
+  {
+    if (lvglReady)
+      notifications.clearPersistent();
+  }
 
 private:
   struct ModeButtonBinding
@@ -80,6 +124,7 @@ private:
   RgbPanel panel;
   Gt911Touch touch;
   IoExtension ioExtension;
+  bool lvglReady = false;
   unsigned long lastTouchTime = 0;
   bool backlightOn = true;
   bool suppressTouchUntilRelease = false;
@@ -117,6 +162,11 @@ private:
   lv_obj_t *fanButton = nullptr;
   lv_obj_t *fanButtonLabel = nullptr;
   lv_obj_t *gearButton = nullptr;
+
+  // Hardware reset of GT911 through the IO expander's reset pin, with the INT line held low for the first
+  // half of the pulse the way the controller's boot-time address/latch selection expects. Doubles as the way
+  // out of Gesture mode, which the programming guide says can only be left by resetting the chip.
+  void resetTouch();
 
   void buildHeader(lv_obj_t *parent);
   void buildReadings(lv_obj_t *parent);

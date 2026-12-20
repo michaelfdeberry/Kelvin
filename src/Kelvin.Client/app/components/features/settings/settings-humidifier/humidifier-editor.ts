@@ -73,7 +73,12 @@ export class HumidifierEditor extends LitElement {
     const rows = this.readRows() ?? this.rows;
     const warmest = rows.reduce((max, row) => Math.max(max, row.outdoorTemperatureC), -Infinity);
 
-    this.rows = [...rows, { outdoorTemperatureC: Number.isFinite(warmest) ? Math.round(warmest) + 5 : 0, humidityPercentage: 40 }];
+    // The step is designed in the preferred unit - 10°F lands on whole displayed degrees, 5°C in Celsius.
+    const unit = this.preferences!.temperatureUnit;
+    const step = unit === 'Fahrenheit' ? 10 : 5;
+    const outdoorTemperatureC = Number.isFinite(warmest) ? fromPreferredUnit(unit, Math.round(convertToPreferredUnit(unit, warmest)!) + step) : 0;
+
+    this.rows = [...rows, { outdoorTemperatureC, humidityPercentage: 40 }];
     this.revision++;
   }
 

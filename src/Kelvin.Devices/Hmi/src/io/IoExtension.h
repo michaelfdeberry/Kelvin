@@ -21,8 +21,10 @@ class IoExtension
 public:
   void begin(TwoWire &wire = Wire);
 
-  // Sets all pins to output mode - must be called once before setOutput().
-  void initialize();
+  // Sets all pins to output mode - must be called once before setOutput(). `initialOutput` is the level
+  // each pin starts at; pass BACKLIGHT low to bring the helper chip up with the display dark, which is
+  // what a deep-sleep timer wake wants.
+  void initialize(uint8_t initialOutput = 0xFF);
 
   // Sets a single output pin high/low, preserving the other pins' last-written state.
   void setOutput(uint8_t pin, bool value);
