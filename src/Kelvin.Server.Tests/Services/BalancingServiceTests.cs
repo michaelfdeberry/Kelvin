@@ -42,6 +42,9 @@ public class BalancingServiceTests
         var notification = harness.Notifications.ShouldHaveSingleItem();
         notification.Type.ShouldBe(NotificationType.Information);
         notification.Dismissible.ShouldBeFalse();
+        notification.Message.ShouldBe(
+            "Heating balance enabled because the temperature spread is 4°C."
+        );
 
         await harness.StopAsync();
     }

@@ -1,8 +1,8 @@
 import { createContext } from '@lit/context';
 
-import { ToastDetail } from '../models/toast-detail';
+import type { ServerToastDetail } from '../models/toast-detail';
 
-export type BannerContext = ToastDetail | undefined;
+export type BannerContext = ServerToastDetail | undefined;
 
 export const bannerContext = createContext<BannerContext>('banner');
 

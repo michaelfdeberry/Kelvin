@@ -1,6 +1,7 @@
 using FakeItEasy;
 using Kelvin.Server.Application;
 using Kelvin.Server.Channels;
+using Kelvin.Server.Features.Notifications;
 using Kelvin.Server.Features.Thermostat;
 using Kelvin.Server.Models;
 using Kelvin.Server.Tests.TestHelpers;
@@ -78,6 +79,37 @@ public class UpdateThermostatTests
 
         result.IsSuccess.ShouldBeTrue();
         sent.ShouldHaveSingleItem().State.ShouldBe(ControlState.Disable);
+    }
+
+    [Theory]
+    [InlineData(RunMode.Disabled, RunMode.Off, true)]
+    [InlineData(RunMode.Disabled, RunMode.Disabled, false)]
+    [InlineData(RunMode.Heating, RunMode.Disabled, false)]
+    [InlineData(RunMode.Heating, RunMode.Off, false)]
+    public async Task DismissesBannersOnlyWhenControlIsRegained(
+        RunMode from,
+        RunMode to,
+        bool expectDismissal
+    )
+    {
+        using var harness = new KelvinContextHarness();
+        await using var context = harness.CreateContext();
+        context.Thermostats.Add(new Models.Thermostat { Mode = from });
+        await context.SaveChangesAsync();
+        var (channel, _) = CreateFakeControlChannel();
+        var dispatcher = CreateFakeDispatcher();
+
+        await new UpdateThermostatHandler(
+            context,
+            new MemoryCache(new MemoryCacheOptions()),
+            channel,
+            dispatcher
+        ).HandleAsync(new UpdateThermostatRequest(to, false));
+
+        A.CallTo(() =>
+                dispatcher.DispatchAsync(A<DismissBannersRequest>._, A<CancellationToken>._)
+            )
+            .MustHaveHappened(expectDismissal ? 1 : 0, Times.Exactly);
     }
 
     [Fact]

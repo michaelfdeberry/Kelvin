@@ -13,4 +13,11 @@ export default css`
     width: calc(100% - 2rem);
     max-width: 480px;
   }
+
+  :host-context([kiosk]) {
+    .toaster {
+      bottom: 2rem;
+      right: 2rem;
+    }
+  }
 `;

@@ -23,6 +23,7 @@ public static class RealtimeMessageTypes
   public const string RelayStatesChanged = "RelayStatesChanged";
   public const string WeatherForecastChanged = "WeatherForecastChanged";
   public const string EnvironmentReadingChanged = "EnvironmentReadingChanged";
+  public const string NotificationSnapshot = "NotificationSnapshot";
   public const string NotificationSent = "NotificationSent";
   public const string NotificationDismissed = "NotificationDismissed";
   public const string PreferencesChanged = "PreferencesChanged";

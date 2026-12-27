@@ -1,6 +1,7 @@
 using Kelvin.Server.Application;
 using Kelvin.Server.Channels;
 using Kelvin.Server.Data;
+using Kelvin.Server.Features.Notifications;
 using Kelvin.Server.Features.Preferences;
 using Kelvin.Server.Features.Thermostat;
 using Kelvin.Server.Models;
@@ -18,7 +19,8 @@ public class SendHmiStateHandler(
   IDeviceOutboundChannel outboundChannel,
   ILogger<SendHmiStateHandler> logger,
   IHandler<GetThermostatRequest, GetThermostatResponse> getThermostat,
-  IHandler<GetPreferencesRequest, GetPreferencesResponse> getPreferences
+  IHandler<GetPreferencesRequest, GetPreferencesResponse> getPreferences,
+  IHandler<GetNotificationsRequest, GetNotificationsResponse> getNotifications
 ) : IHandler<SendHmiStateRequest>
 {
   public async Task<Result> HandleAsync(SendHmiStateRequest request, CancellationToken ct = default)
@@ -30,6 +32,10 @@ public class SendHmiStateHandler(
     var preferences = await getPreferences.HandleAsync(new GetPreferencesRequest(), ct);
     if (preferences.IsFailure)
       return Result.Failure(preferences.Error);
+
+    var notifications = await getNotifications.HandleAsync(new GetNotificationsRequest(ToastLimit: 4), ct);
+    if (notifications.IsFailure)
+      return Result.Failure(notifications.Error);
 
     var lastCall = await context
       .ControlStateChanges.AsNoTracking()
@@ -50,20 +56,11 @@ public class SendHmiStateHandler(
     );
     WriteFrames(request.MacAddress, HmiMessageType.ThermostatStateChunk, HmiThermostatStateEncoder.Encode(thermostat.Value!.Thermostat));
 
-    var notifications = await context
-      .Notifications.AsNoTracking()
-      .Where(notification => notification.DeletedAt == null && notification.Banner != true)
-      .OrderByDescending(notification => notification.CreatedAt)
-      .Take(4)
-      .ToListAsync(ct);
-    var banner = await context
-      .Notifications.AsNoTracking()
-      .Where(notification => notification.DeletedAt == null && notification.Banner == true)
-      .OrderByDescending(notification => notification.CreatedAt)
-      .FirstOrDefaultAsync(ct);
-    foreach (var notification in notifications.AsEnumerable().Reverse())
+    foreach (var notification in notifications.Value!.Toasts.Reverse())
+    {
       WriteFrames(request.MacAddress, HmiMessageType.Notify, HmiNotificationEncoder.Encode(notification));
-    if (banner is not null)
+    }
+    if (notifications.Value.Banner is { } banner)
       WriteFrames(request.MacAddress, HmiMessageType.Notify, HmiNotificationEncoder.Encode(banner));
 
     return Result.Success();

@@ -9,3 +9,5 @@ export type ToastDetail = {
   dismissible?: boolean;
   duration?: number;
 };
+
+export type ServerToastDetail = ToastDetail & { id: string };

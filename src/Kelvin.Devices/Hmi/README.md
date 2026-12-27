@@ -335,7 +335,8 @@ current on the real board to confirm power savings; light sleep does not power d
   button), `SettingsPage` (full-screen page: heating/cooling schedule timelines + edit sheet, and forecast
   lockouts), `UiTheme` (shared colors/fonts), `UiWidgets` (shared flat button/slider styling),
   `TemperatureFormat` (Celsius wire values <-> the preferred-unit display synced via PreferencesChanged), and `fonts/` (generated 96px JetBrains Mono
-  digits font under the OFL, see `UiTheme::fontHuge`).
+  digits font under the OFL, see `UiTheme::fontHuge`, and a 14px Montserrat subscript two, also under the OFL, so body
+  text can show CO₂, see `UiTheme::fontBody`).
 - `../Common/src/HmiProtocol.h` - the wire message types and byte layouts, mirrored from Kelvin.Server's
   `Models/HmiMessageType.cs`/`Models/FrameTags.cs`/`Features/Hmi/HmiThermostatStateEncoder.cs`/
   `Features/Hmi/HmiControlStateEncoder.cs`. Keep them in sync if either side changes.

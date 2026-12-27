@@ -1,6 +1,7 @@
 using Kelvin.Server.Application;
 using Kelvin.Server.Channels;
 using Kelvin.Server.Features.Notifications;
+using Kelvin.Server.Features.Preferences;
 using Kelvin.Server.Features.Thermostat;
 using Kelvin.Server.Messaging;
 using Kelvin.Server.Models;
@@ -56,6 +57,13 @@ public class BalancingService(
       {
         var thermostatResult = await dispatcher.DispatchAsync<GetThermostatRequest, GetThermostatResponse>(new GetThermostatRequest(), stoppingToken);
         thermostatResult.EnsureSuccess();
+
+        var preferencesResult = await dispatcher.DispatchAsync<GetPreferencesRequest, GetPreferencesResponse>(
+          new GetPreferencesRequest(),
+          stoppingToken
+        );
+        preferencesResult.EnsureSuccess();
+        var temperatureUnit = preferencesResult.Value!.TemperatureUnit;
 
         var thermostat = thermostatResult.Value!.Thermostat;
 
@@ -125,7 +133,7 @@ public class BalancingService(
             logger.LogInformation("Temperature spread of {SpreadC}C reached, stopping balancing.", spreadC);
 
             var notification = new SendNotificationRequest(
-              $"Heating balance completed with a {spreadC:0.#}°C temperature spread.",
+              $"Heating balance completed with a {Preferences.GetDisplayTemperatureOffset(spreadC, temperatureUnit)} temperature spread.",
               NotificationType.Information,
               Dismissible: true,
               Duration: 5000
@@ -161,7 +169,7 @@ public class BalancingService(
 
             var notificationResult = await dispatcher.DispatchAsync<SendNotificationRequest, SendNotificationResponse>(
               new SendNotificationRequest(
-                $"Heating balance enabled because the temperature spread is {spreadC:0.#}°C.",
+                $"Heating balance enabled because the temperature spread is {Preferences.GetDisplayTemperatureOffset(spreadC, temperatureUnit)}.",
                 NotificationType.Information,
                 Dismissible: false
               ),

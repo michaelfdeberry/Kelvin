@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Kelvin.Server.Application;
 using Kelvin.Server.Data;
+using Kelvin.Server.Features.Notifications;
 using Kelvin.Server.Integration.GeoCoding;
 using Kelvin.Server.Integration.Weather;
 using Kelvin.Server.Messaging;
@@ -49,6 +50,7 @@ builder.Services.AddHostedService<GatewayService>();
 builder.Services.AddHostedService<SensingService>();
 builder.Services.AddHostedService<ThermostatService>();
 builder.Services.AddHostedService<WeatherRefreshService>();
+builder.Services.AddHostedService<TruncationService>();
 builder.Services.AddSingleton<IFanArbiter, FanArbiter>();
 
 // Hosted services that are also event handlers must be resolved as singletons
@@ -88,6 +90,9 @@ using (var scope = app.Services.CreateScope())
   await KelvinContext.BaselineExistingDatabaseAsync(context);
   await context.Database.MigrateAsync();
 }
+
+// Runs before the hosted services start so it can't dismiss anything they raise.
+await app.Services.GetRequiredService<IDispatcher>().DispatchAsync(new DismissAllNotificationsRequest());
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

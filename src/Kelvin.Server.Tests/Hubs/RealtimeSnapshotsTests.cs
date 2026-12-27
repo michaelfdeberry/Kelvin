@@ -4,12 +4,14 @@ using Kelvin.Server.Features.Control;
 using Kelvin.Server.Features.Devices;
 using Kelvin.Server.Features.Gateways;
 using Kelvin.Server.Features.Humidifiers;
+using Kelvin.Server.Features.Notifications;
 using Kelvin.Server.Features.Preferences;
 using Kelvin.Server.Features.Sensors;
 using Kelvin.Server.Features.Thermostat;
 using Kelvin.Server.Features.Weather;
 using Kelvin.Server.Hubs;
 using Kelvin.Server.Models;
+using Kelvin.Server.Tests.TestHelpers;
 using Shouldly;
 using Xunit;
 
@@ -52,9 +54,13 @@ public class RealtimeSnapshotsTests
         IHandler<GetPreferencesRequest, GetPreferencesResponse>
     >();
 
+    private readonly IHandler<GetNotificationsRequest, GetNotificationsResponse> _notifications =
+        A.Fake<IHandler<GetNotificationsRequest, GetNotificationsResponse>>();
+
     private RealtimeSnapshots CreateSnapshots(
         ControlStateChangeDto? lastChange = null,
-        ControlStateChangeDto? lifecycleChange = null
+        ControlStateChangeDto? lifecycleChange = null,
+        IHandler<GetNotificationsRequest, GetNotificationsResponse>? notifications = null
     )
     {
         A.CallTo(() =>
@@ -141,7 +147,8 @@ public class RealtimeSnapshotsTests
             _deviceStates,
             _relayStates,
             _weather,
-            _preferences
+            _preferences,
+            notifications ?? _notifications
         );
     }
 
@@ -177,7 +184,11 @@ public class RealtimeSnapshotsTests
             new ControlStateChange { Kind = ControlChangeKind.Call, State = ControlState.Heating }
         );
         var fault = ControlStateChangeDto.FromEntity(
-            new ControlStateChange { Kind = ControlChangeKind.Lifecycle, State = ControlState.Fault }
+            new ControlStateChange
+            {
+                Kind = ControlChangeKind.Lifecycle,
+                State = ControlState.Fault,
+            }
         );
 
         var messages = await CreateSnapshots(call, fault).AllAsync();
@@ -218,5 +229,65 @@ public class RealtimeSnapshotsTests
         (await snapshots.AllAsync()).ShouldNotContain(m =>
             m.Type == RealtimeMessageTypes.DevicesSettingsChanged
         );
+    }
+
+    [Fact]
+    public async Task Notifications_SendsAllActivePersistentToastsAndLatestBanner()
+    {
+        using var harness = new KelvinContextHarness();
+        await using var context = harness.CreateContext();
+        var toasts = Enumerable
+            .Range(1, 5)
+            .Select(index => new Notification
+            {
+                Message = $"Toast {index}",
+                Dismissible = index % 2 == 0,
+                Duration = index == 1 ? 0 : null,
+            })
+            .ToArray();
+        var olderBanner = new Notification { Message = "Older banner", Banner = true };
+        var banner = new Notification { Message = "Latest banner", Banner = true };
+        context.Notifications.AddRange(toasts);
+        context.Notifications.AddRange(
+            olderBanner,
+            banner,
+            new Notification { Message = "Transient", Duration = 5000 },
+            new Notification { Message = "Dismissed", DeletedAt = DateTimeOffset.UtcNow }
+        );
+        await context.SaveChangesAsync();
+        olderBanner.CreatedAt = banner.CreatedAt.AddMinutes(-1);
+        await context.SaveChangesAsync();
+
+        var snapshots = CreateSnapshots(notifications: new GetNotificationsHandler(context));
+        var messages = await snapshots.AllAsync();
+        var message = messages.FirstOrDefault(m =>
+            m.Type == RealtimeMessageTypes.NotificationSnapshot
+        );
+
+        message.ShouldNotBeNull();
+        message.Type.ShouldBe(RealtimeMessageTypes.NotificationSnapshot);
+        var payload = message.Payload.ShouldBeOfType<GetNotificationsResponse>();
+        payload
+            .Toasts.Select(toast => toast.Id)
+            .ShouldBe(toasts.Select(toast => toast.Id), ignoreOrder: true);
+        payload.Banner!.Id.ShouldBe(banner.Id);
+    }
+
+    [Fact]
+    public async Task Notifications_SendsAnExplicitEmptySnapshot()
+    {
+        using var harness = new KelvinContextHarness();
+        await using var context = harness.CreateContext();
+        var snapshots = CreateSnapshots(notifications: new GetNotificationsHandler(context));
+        var messages = await snapshots.AllAsync();
+        var message = messages.FirstOrDefault(m =>
+            m.Type == RealtimeMessageTypes.NotificationSnapshot
+        );
+
+        message.ShouldNotBeNull();
+        message.Type.ShouldBe(RealtimeMessageTypes.NotificationSnapshot);
+        var payload = message.Payload.ShouldBeOfType<GetNotificationsResponse>();
+        payload.Toasts.ShouldBeEmpty();
+        payload.Banner.ShouldBeNull();
     }
 }

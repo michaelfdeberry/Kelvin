@@ -153,7 +153,7 @@ public class RecirculationService(
           logger.LogInformation("{Co2Level} ppm reached, stopping recirculation.", co2Level);
 
           var notification = new SendNotificationRequest(
-            $"Recirculation completed by achieving {co2Level}ppm of CO2.",
+            $"CO₂ decreased to {co2Level}ppm, stopping recirculation.",
             NotificationType.Information,
             Dismissible: true,
             Duration: 5000
@@ -189,7 +189,7 @@ public class RecirculationService(
 
           var notificationResult = await dispatcher.DispatchAsync<SendNotificationRequest, SendNotificationResponse>(
             new SendNotificationRequest(
-              $"Recirculation activated because the CO2 level of {co2Level}ppm exceeded {thermostat.CO2RecirculationTriggerPpm}ppm.",
+              $"CO₂ level exceeded {thermostat.CO2RecirculationTriggerPpm}ppm ({co2Level}ppm), starting recirculation.",
               NotificationType.Warning,
               Dismissible: false
             ),

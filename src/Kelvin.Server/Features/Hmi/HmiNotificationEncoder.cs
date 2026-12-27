@@ -18,7 +18,8 @@ public static class HmiNotificationEncoder
         writer.WriteUInt32(3);
         writer.WriteUInt32((uint)notification.Type);
         writer.WriteUInt32(4);
-        writer.WriteBoolean(notification.Dismissible);
+        // Banners are emergencies that must be resolved from the website, so panels never offer to close them.
+        writer.WriteBoolean(notification.Dismissible && notification.Banner != true);
         writer.WriteUInt32(5);
         if (notification.Heading is null)
           writer.WriteNull();
