@@ -29,6 +29,12 @@ const alertStyles = css`
     color: var(--text-main);
   }
 
+  :host-context([kiosk]) {
+    .alert {
+      background: oklch(from var(--alert-accent) calc(l - 0.4) c h);
+    }
+  }
+
   .alert--banner {
     width: 100%;
     border-radius: 0;
