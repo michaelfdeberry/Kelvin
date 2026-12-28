@@ -96,7 +96,7 @@ public class BalancingService(
             $"Heating balance cycle stopped after running for {runDuration:0.#} minutes.",
             NotificationType.Information,
             Dismissible: true,
-            Duration: 5000
+            Duration: Notification.DefaultDurationMs
           );
 
           await EndBalancing(thermostat, notification, stoppingToken);
@@ -136,7 +136,7 @@ public class BalancingService(
               $"Heating balance completed with a {Preferences.GetDisplayTemperatureOffset(spreadC, temperatureUnit)} temperature spread.",
               NotificationType.Information,
               Dismissible: true,
-              Duration: 5000
+              Duration: Notification.DefaultDurationMs
             );
 
             await EndBalancing(thermostat, notification, stoppingToken);

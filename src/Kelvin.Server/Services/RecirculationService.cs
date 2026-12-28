@@ -96,7 +96,7 @@ public class RecirculationService(
               "Recirculation stopped because the cooling cycle ended.",
               NotificationType.Information,
               Dismissible: true,
-              Duration: 5000
+              Duration: Notification.DefaultDurationMs
             );
 
             await EndRecirculation(thermostat, notification, CoolCallRestDuration, stoppingToken);
@@ -123,7 +123,7 @@ public class RecirculationService(
             $"Recirculation cycle stopped after running for {runDuration:0.#} minutes.",
             NotificationType.Information,
             Dismissible: true,
-            Duration: 5000
+            Duration: Notification.DefaultDurationMs
           );
 
           var cycleDuration = TimeSpan.FromMilliseconds(thermostat.CO2RecirculationDurationMs);
@@ -156,7 +156,7 @@ public class RecirculationService(
             $"CO₂ decreased to {co2Level}ppm, stopping recirculation.",
             NotificationType.Information,
             Dismissible: true,
-            Duration: 5000
+            Duration: Notification.DefaultDurationMs
           );
 
           await EndRecirculation(thermostat, notification, null, stoppingToken);

@@ -10,6 +10,10 @@ public enum NotificationType
 
 public class Notification : Entity
 {
+  public const int DefaultDurationMs = 5000;
+
+  public const int ExtendedDurationMs = 30000;
+
   public required string Message { get; set; }
   public NotificationType Type { get; set; }
   public bool Dismissible { get; set; }
