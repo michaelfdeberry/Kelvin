@@ -3,6 +3,7 @@ using Kelvin.Server.Features.Control;
 using Kelvin.Server.Features.Devices;
 using Kelvin.Server.Features.Gateways;
 using Kelvin.Server.Features.Humidifiers;
+using Kelvin.Server.Features.Notifications;
 using Kelvin.Server.Features.Preferences;
 using Kelvin.Server.Features.Sensors;
 using Kelvin.Server.Features.Thermostat;
@@ -29,7 +30,8 @@ public class RealtimeSnapshots(
   IHandler<GetDeviceStatesRequest, GetDeviceStatesResponse> deviceStates,
   IHandler<GetRelayStatesRequest, GetRelayStatesResponse> relayStates,
   IHandler<GetWeatherForecastRequest, GetWeatherForecastResponse> weather,
-  IHandler<GetPreferencesRequest, GetPreferencesResponse> preferences
+  IHandler<GetPreferencesRequest, GetPreferencesResponse> preferences,
+  IHandler<GetNotificationsRequest, GetNotificationsResponse> notifications
 )
 {
   /// <summary>Every snapshot, for a client that has just connected.</summary>
@@ -45,9 +47,19 @@ public class RealtimeSnapshots(
       await RelayStatesAsync(ct),
       await WeatherAsync(ct),
       await PreferencesAsync(ct),
+      await NotificationsAsync(ct),
     };
 
     return [.. messages.OfType<RealtimeMessage>()];
+  }
+
+  private async Task<RealtimeMessage?> NotificationsAsync(CancellationToken ct = default)
+  {
+    var result = await notifications.HandleAsync(new GetNotificationsRequest(), ct);
+    if (result.IsFailure)
+      return null;
+
+    return new RealtimeMessage(RealtimeMessageTypes.NotificationSnapshot, result.Value!);
   }
 
   // The last call and the last lifecycle change are sent separately because the client keeps them in separate state, routed by kind.

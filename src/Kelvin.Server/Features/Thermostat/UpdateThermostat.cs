@@ -1,6 +1,7 @@
 using Kelvin.Server.Application;
 using Kelvin.Server.Channels;
 using Kelvin.Server.Data;
+using Kelvin.Server.Features.Notifications;
 using Kelvin.Server.Messaging;
 using Kelvin.Server.Models;
 using Microsoft.EntityFrameworkCore;
@@ -55,6 +56,7 @@ public class UpdateThermostatHandler(KelvinContext context, IMemoryCache cache, 
       }
     }
 
+    var controlRegained = thermostat.Mode == RunMode.Disabled && request.Mode != RunMode.Disabled;
     var currentFanState = thermostat.FanEnabled;
     thermostat.Mode = request.Mode;
     thermostat.FanEnabled = request.FanEnabled;
@@ -91,6 +93,12 @@ public class UpdateThermostatHandler(KelvinContext context, IMemoryCache cache, 
     cache.Remove(ThermostatCache.Key);
 
     await dispatcher.PublishAsync(new ThermostatConfigChangedEvent(thermostat), ct);
+
+    if (controlRegained)
+    {
+      await dispatcher.DispatchAsync(new DismissBannersRequest(), ct);
+    }
+
     return Result.Success();
   }
 }

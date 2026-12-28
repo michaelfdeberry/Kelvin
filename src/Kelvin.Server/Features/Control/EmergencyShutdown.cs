@@ -33,8 +33,15 @@ public class EmergencyShutdownHandler(
     await context.SaveChangesAsync(ct);
     cache.Remove(ThermostatCache.Key);
 
-    var notification = new SendNotificationRequest(request.Reason, NotificationType.Error, Heading: "Emergency Shutdown", Banner: true);
-    await dispatcher.DispatchAsync<SendNotificationRequest, SendNotificationResponse>(notification, ct);
+    // The sensor health check requests a shutdown on every pass while sensors are offline. Banners are only raised for
+    // emergencies, so any active one already tells the user to intervene.
+    var hasActiveBanner = await context.Notifications.AnyAsync(n => n.DeletedAt == null && n.Banner == true, ct);
+    if (!hasActiveBanner)
+    {
+      var notification = new SendNotificationRequest(request.Reason, NotificationType.Error, Heading: "Emergency Shutdown", Banner: true);
+      await dispatcher.DispatchAsync<SendNotificationRequest, SendNotificationResponse>(notification, ct);
+    }
+
     await dispatcher.PublishAsync(new ThermostatConfigChangedEvent(thermostat), ct);
 
     return Result.Success();

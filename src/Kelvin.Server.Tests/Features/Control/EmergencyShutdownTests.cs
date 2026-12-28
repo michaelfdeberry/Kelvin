@@ -67,4 +67,47 @@ public class EmergencyShutdownTests
         thermostat.Mode.ShouldBe(RunMode.Disabled);
         thermostat.FanEnabled.ShouldBeFalse();
     }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, true)]
+    [InlineData(false, false, true)]
+    public async Task RaisesBannerOnlyWhenNoneIsActive(
+        bool existingIsBanner,
+        bool existingIsDismissed,
+        bool expectBanner
+    )
+    {
+        using var harness = new KelvinContextHarness();
+        await using var context = harness.CreateContext();
+        context.Thermostats.Add(new Models.Thermostat { Mode = RunMode.Automatic });
+        context.Notifications.Add(
+            new Notification
+            {
+                Message = "Existing",
+                Banner = existingIsBanner,
+                DeletedAt = existingIsDismissed ? harness.Time.GetUtcNow() : null,
+            }
+        );
+        await context.SaveChangesAsync();
+        var dispatcher = A.Fake<IDispatcher>();
+
+        await new EmergencyShutdownHandler(
+            context,
+            NullLogger<EmergencyShutdownHandler>.Instance,
+            new MemoryCache(new MemoryCacheOptions()),
+            A.Fake<IControlChannel>(),
+            dispatcher
+        ).HandleAsync(new EmergencyShutdownRequest("sensor failure"));
+
+        A.CallTo(() =>
+                dispatcher.DispatchAsync<SendNotificationRequest, SendNotificationResponse>(
+                    A<SendNotificationRequest>.That.Matches(e => e.Banner == true),
+                    A<CancellationToken>._
+                )
+            )
+            .MustHaveHappened(expectBanner ? 1 : 0, Times.Exactly);
+        await using var readContext = harness.CreateContext();
+        readContext.Thermostats.Single().Mode.ShouldBe(RunMode.Disabled);
+    }
 }

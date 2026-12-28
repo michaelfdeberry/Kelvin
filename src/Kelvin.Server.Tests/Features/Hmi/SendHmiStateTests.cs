@@ -1,6 +1,7 @@
 using Kelvin.Protocol;
 using Kelvin.Server.Channels;
 using Kelvin.Server.Features.Hmi;
+using Kelvin.Server.Features.Notifications;
 using Kelvin.Server.Features.Preferences;
 using Kelvin.Server.Features.Thermostat;
 using Kelvin.Server.Models;
@@ -26,7 +27,8 @@ public class SendHmiStateTests
             outbound,
             NullLogger<SendHmiStateHandler>.Instance,
             new GetThermostatHandler(context, cache),
-            new GetPreferencesHandler(context)
+            new GetPreferencesHandler(context),
+            new GetNotificationsHandler(context)
         );
 
         var result = await handler.HandleAsync(new SendHmiStateRequest("AA:BB:CC:DD:EE:FF"));
@@ -86,7 +88,8 @@ public class SendHmiStateTests
             outbound,
             NullLogger<SendHmiStateHandler>.Instance,
             new GetThermostatHandler(context, cache),
-            new GetPreferencesHandler(context)
+            new GetPreferencesHandler(context),
+            new GetNotificationsHandler(context)
         );
 
         await handler.HandleAsync(new SendHmiStateRequest("AA:BB:CC:DD:EE:FF"));

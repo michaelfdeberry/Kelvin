@@ -103,6 +103,8 @@ Embedded NUL characters are not supported. Duration is milliseconds; null or zer
 The persistent flag identifies a stored notification whose local close or timeout should send a
 DismissNotification uplink, using the standard dismissal handler and shared dismissal event.
 A dismissal push removes that ID without sending a dismissal back.
+The server always encodes banners with dismissible=false, so panels show them without a close button.
+They clear when the thermostat leaves Disabled mode.
 
 Standard notify/dismiss events are broadcast to enabled, non-deleted panels. Command failures bypass
 the event system: GatewayService queues an Error notification for only the originating MAC, with
@@ -117,7 +119,8 @@ ESP-NOW is not an acknowledged notification transport.
 The panel displays up to four bottom-right toasts and one top banner using the top LVGL layer, across
 both screens. Long alerts and the toast stack scroll; newer alerts replace the oldest when full.
 On touch wake it clears cached persistent alerts, and RequestState replays the latest four active
-toasts plus the latest active banner. A dismissed notification is excluded from this replay.
+toasts without a timeout plus the latest active banner. Dismissed notifications are excluded; age
+alone does not expire an active notification.
 
 For message "Failed", heading "Settings", severity Error, duration 10000, dismissible=true,
 banner=false, persistent=false, and ID bytes 00 through 0F, the golden body is:

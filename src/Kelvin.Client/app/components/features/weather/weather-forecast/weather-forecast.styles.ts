@@ -87,6 +87,7 @@ const weatherForecastStyles = css`
 
     .weather-forecast__icon {
       font-size: 3rem;
+      margin: 0.5rem 0;
     }
 
     .weather-forecast__temps {

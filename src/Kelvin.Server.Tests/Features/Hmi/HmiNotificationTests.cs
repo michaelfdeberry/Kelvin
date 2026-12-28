@@ -66,6 +66,23 @@ public class HmiNotificationTests
             .Id.ShouldBe(notification.Id);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Banners_AreNeverDismissibleOnPanels(bool banner, bool expectedDismissible)
+    {
+        var body = HmiNotificationEncoder.Encode(
+            new Notification
+            {
+                Message = "Test",
+                Dismissible = true,
+                Banner = banner,
+            }
+        );
+
+        HmiCborMap.Parse(body).Boolean(4).ShouldBe(expectedDismissible);
+    }
+
     [Fact]
     public void LongUnicodeText_IsBoundedWithoutSplittingCharacters()
     {
@@ -202,12 +219,31 @@ public class HmiNotificationTests
     {
         using var harness = new KelvinContextHarness();
         await using var context = harness.CreateContext();
-        context.Notifications.AddRange(
-            new Notification { Message = "Active" },
-            new Notification { Message = "Banner", Banner = true },
-            new Notification { Message = "Dismissed", DeletedAt = DateTimeOffset.UtcNow }
-        );
+        var active = new Notification { Message = "Active", Dismissible = false };
+        var longRunning = new Notification { Message = "Long running", Dismissible = false };
+        var overflow = new Notification { Message = "Overflow", Dismissible = false };
+        var otherToasts = new Notification[]
+        {
+            new() { Message = "Second", Dismissible = true },
+            new() { Message = "Third" },
+            new() { Message = "Transient", Duration = 5000 },
+        };
+        var banner = new Notification { Message = "Banner", Banner = true };
+        var dismissed = new Notification { Message = "Dismissed", DeletedAt = DateTimeOffset.UtcNow };
+        context.Notifications.AddRange(active, longRunning, overflow, banner, dismissed);
+        context.Notifications.AddRange(otherToasts);
         await context.SaveChangesAsync();
+        var now = DateTimeOffset.UtcNow;
+        active.CreatedAt = now.AddMinutes(-1);
+        longRunning.CreatedAt = now.AddHours(-2);
+        overflow.CreatedAt = now.AddHours(-3);
+        otherToasts[0].CreatedAt = now.AddMinutes(-5);
+        otherToasts[1].CreatedAt = now.AddMinutes(-6);
+        otherToasts[2].CreatedAt = now.AddMinutes(-7);
+        banner.CreatedAt = now.AddMinutes(-3);
+        dismissed.CreatedAt = now.AddMinutes(-10);
+        await context.SaveChangesAsync();
+
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var channel = new DeviceOutboundChannel();
         var handler = new SendHmiStateHandler(
@@ -215,16 +251,23 @@ public class HmiNotificationTests
             channel,
             NullLogger<SendHmiStateHandler>.Instance,
             new GetThermostatHandler(context, cache),
-            new GetPreferencesHandler(context)
+            new GetPreferencesHandler(context),
+            new GetNotificationsHandler(context)
         );
         (await handler.HandleAsync(new SendHmiStateRequest(Mac))).IsSuccess.ShouldBeTrue();
-        var count = 0;
+        var messages = new List<string>();
         while (channel.TryRead(out var frame))
         {
             frame.MacAddress.ShouldBe(Mac);
             if (frame.Payload[FrameTags.Size] == (byte)HmiMessageType.Notify)
-                count++;
+            {
+                var notification = Simulator.HmiProtocol.DecodeNotification(
+                    frame.Payload[(FrameTags.Size + DeviceEnvelope.HeaderSize)..]
+                );
+                notification.ShouldNotBeNull();
+                messages.Add(notification!.Message);
+            }
         }
-        count.ShouldBe(2);
+        messages.ShouldBe(["Long running", "Third", "Second", "Active", "Banner"]);
     }
 }

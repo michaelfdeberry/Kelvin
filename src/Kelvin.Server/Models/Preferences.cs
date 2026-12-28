@@ -21,4 +21,22 @@ public class Preferences : Entity
   public long? LocationId { get; set; }
 
   public string? LocationName { get; set; }
+
+  public static string GetDisplayTemperature(float temp, TemperatureUnit unit)
+  {
+    if (unit == TemperatureUnit.Celsius)
+      return $"{temp:0.#}°C";
+
+    // convert to F if needed
+    return $"{temp * 9 / 5 + 32:0.#}°F";
+  }
+
+  public static string GetDisplayTemperatureOffset(float temp, TemperatureUnit unit)
+  {
+    if (unit == TemperatureUnit.Celsius)
+      return $"{temp:0.#}°C";
+
+    // convert to F if needed
+    return $"{temp * 9 / 5:0.#}°F";
+  }
 }

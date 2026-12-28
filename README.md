@@ -15,6 +15,14 @@ Built as a full-stack system, Kelvin combines:
 The web app lives in [src/Kelvin.Client/README.md](src/Kelvin.Client/README.md).
 Built with Lit + TypeScript and communicates with Kelvin.Server over REST and SignalR.
 
+On connect and reconnect, SignalR sends an authoritative notification snapshot containing
+undismissed toasts without a timeout and the latest undismissed banner. The browser reconciles
+server alerts by ID, including clearing them on an empty snapshot. Local-only toasts are unaffected.
+
+Banners are reserved for emergencies. An emergency shutdown raises one only when no other banner is
+active, and all banners are dismissed when the thermostat leaves Disabled mode. Every active notification
+is dismissed when the server starts; a condition that still applies raises a new one.
+
 ## Kelvin Devices
 
 Device firmware lives in [src/Kelvin.Devices/README.md](src/Kelvin.Devices/README.md).

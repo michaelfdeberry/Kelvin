@@ -4,6 +4,8 @@
 
 // Generated 96px JetBrains Mono digits, sign, decimal, degree, C and F - see fonts/.
 LV_FONT_DECLARE(lv_font_jetbrains_mono_96_digits);
+// Generated 14px Montserrat subscript two (U+2082), which LVGL's built-in Montserrat fonts leave out - see fonts/.
+LV_FONT_DECLARE(lv_font_montserrat_14_subscripts);
 
 // Mirrors Kelvin.Client's app/styles.css `:root` design tokens (see the kelvin-client repo memory note) so
 // the panel's look and feel stays consistent with the web app, adjusted only where the embedded display
@@ -41,7 +43,17 @@ namespace UiTheme
   }
 
   // Only Montserrat 14/20/32/48 are enabled in lv_conf.h (see Hmi.bat) - keep to these four sizes.
-  inline const lv_font_t *fontBody() { return &lv_font_montserrat_14; }
+  // LVGL's built-in fonts are const, so the fallback that supplies the subscript is set on a copy.
+  inline const lv_font_t *fontBody()
+  {
+    static const lv_font_t font = []
+    {
+      lv_font_t copy = lv_font_montserrat_14;
+      copy.fallback = &lv_font_montserrat_14_subscripts;
+      return copy;
+    }();
+    return &font;
+  }
   inline const lv_font_t *fontLabel() { return &lv_font_montserrat_20; }
   inline const lv_font_t *fontValue() { return &lv_font_montserrat_32; }
   inline const lv_font_t *fontHero() { return &lv_font_montserrat_48; }

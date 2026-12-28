@@ -24,10 +24,15 @@ const alertStyles = css`
     border: 1px solid color-mix(in srgb, var(--alert-accent) 65%, var(--border-subtle));
     border-left-width: 4px;
     border-radius: 12px;
-    background: color-mix(in srgb, var(--alert-accent) 16%, var(--surface-overlay-panel));
+    background: color-mix(in srgb, var(--alert-accent) 25%, var(--surface-overlay-panel));
     box-shadow: 0 6px 16px var(--shadow-color);
     color: var(--text-main);
-    margin: 0.5rem 0;
+  }
+
+  :host-context([kiosk]) {
+    .alert {
+      background: oklch(from var(--alert-accent) calc(l - 0.4) c h);
+    }
   }
 
   .alert--banner {

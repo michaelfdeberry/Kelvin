@@ -14,6 +14,7 @@ export const events = {
   alertDismissed: 'alert-dismissed',
   toast: 'toast',
   clearToast: 'clear-toast',
+  toastSnapshot: 'toast-snapshot',
   thermostatUpdated: 'thermostat-updated',
   weatherUpdated: 'weather-updated',
 };

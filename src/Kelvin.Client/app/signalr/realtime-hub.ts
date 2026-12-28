@@ -13,7 +13,7 @@ import type { WeatherForecastResponse } from '../models/forecast-day.js';
 import type { RelayStates } from '../models/gateway.js';
 import type { EnvironmentReading, Sensor } from '../models/sensors.js';
 import type { ThermostatSettings } from '../models/thermostat.js';
-import type { ToastDetail } from '../models/toast-detail.js';
+import type { ServerToastDetail } from '../models/toast-detail.js';
 
 const RECEIVE_HANDLER = 'Receive';
 
@@ -31,6 +31,7 @@ const MessageType = {
   RelayStatesChanged: 'RelayStatesChanged',
   WeatherForecastChanged: 'WeatherForecastChanged',
   EnvironmentReadingChanged: 'EnvironmentReadingChanged',
+  NotificationSnapshot: 'NotificationSnapshot',
   NotificationSent: 'NotificationSent',
   NotificationDismissed: 'NotificationDismissed',
   PreferencesChanged: 'PreferencesChanged',
@@ -41,7 +42,8 @@ type RealtimeMessage<T = unknown> = {
   payload: T;
 };
 
-type Notification = ToastDetail & { id?: string; banner?: boolean };
+type Notification = ServerToastDetail & { banner?: boolean };
+type NotificationSnapshot = { toasts: ServerToastDetail[]; banner?: ServerToastDetail };
 
 /**
  * The single real-time pipe from the server: everything is pushed on connect (and again on reconnect), then every change after that
@@ -114,6 +116,12 @@ export class RealtimeHub extends SignalRHubBase {
       case MessageType.EnvironmentReadingChanged:
         dispatchCustomEvent<EnvironmentReading>(this, signalrEvents.readingsHub.sensorReadingsUpdated, message.payload as EnvironmentReading);
         break;
+      case MessageType.NotificationSnapshot: {
+        const snapshot = message.payload as NotificationSnapshot;
+        this.bannerContextProvider.setValue(snapshot.banner ?? undefined);
+        dispatchCustomEvent(this, events.toastSnapshot, snapshot.toasts);
+        break;
+      }
       case MessageType.NotificationSent:
         this.handleNotify(message.payload as Notification);
         break;
@@ -135,8 +143,7 @@ export class RealtimeHub extends SignalRHubBase {
   }
 
   private handleDismissNotification(notificationId: string): void {
-    const banner = this.bannerContextProvider.value as Notification;
-    if (banner?.id === notificationId) {
+    if (this.bannerContextProvider.value?.id === notificationId) {
       this.bannerContextProvider.setValue(undefined);
       return;
     }

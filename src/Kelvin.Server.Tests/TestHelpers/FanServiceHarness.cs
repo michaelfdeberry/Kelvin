@@ -3,6 +3,7 @@ using FakeItEasy;
 using Kelvin.Server.Application;
 using Kelvin.Server.Channels;
 using Kelvin.Server.Features.Notifications;
+using Kelvin.Server.Features.Preferences;
 using Kelvin.Server.Features.Thermostat;
 using Kelvin.Server.Messaging;
 using Kelvin.Server.Models;
@@ -73,6 +74,18 @@ public sealed class FanServiceHarness
 
                 return result;
             });
+
+        A.CallTo(() =>
+                _dispatcher.DispatchAsync<GetPreferencesRequest, GetPreferencesResponse>(
+                    A<GetPreferencesRequest>._,
+                    A<CancellationToken>._
+                )
+            )
+            .Returns(
+                Result<GetPreferencesResponse>.Success(
+                    new GetPreferencesResponse(TemperatureUnit.Celsius, default, null, null)
+                )
+            );
 
         A.CallTo(() =>
                 _dispatcher.DispatchAsync(A<UpdateFanStateRequest>._, A<CancellationToken>._)
